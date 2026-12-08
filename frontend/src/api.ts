@@ -1,0 +1,263 @@
+export type Status =
+  | 'new' | 'not_interested' | 'shortlist' | 'applied' | 'followup' | 'test'
+  | 'interview' | 'rejected' | 'offer' | 'archive'
+
+export interface Vacancy {
+  id: number
+  source: string
+  external_id: string
+  url: string
+  title: string
+  company: string
+  specialization: string
+  level: string
+  remote: boolean
+  office: boolean
+  cities: string[]
+  country: string
+  salary: string
+  skills: string[]
+  description?: string
+  experience: string
+  english: string
+  published_at: string
+  found_at: string
+  status: Status
+  starred: boolean
+  manual: boolean
+  notes: string
+  resume_id: number | null
+  cover_letter_id: number | null
+  applied_at: string
+  updated_at: string
+  resume_title: string
+  cover_letter_title: string
+  contacts_count: number
+}
+
+export interface Contact {
+  id: number
+  vacancy_id: number
+  name: string
+  role: string
+  email: string
+  telegram: string
+  linkedin: string
+  phone: string
+  notes: string
+}
+
+export interface Doc {
+  id: number
+  kind: 'cv' | 'cover_letter'
+  title: string
+  filename: string
+  mime: string
+  content: string
+  original: boolean
+  vacancy_id: number | null
+  created_at: string
+  has_file: boolean
+}
+
+export interface VacancyDetail extends Vacancy {
+  contacts: Contact[]
+  history: { from: string; to: string; at: string }[]
+  documents: Doc[]
+}
+
+export interface TailorJob {
+  id: number
+  kind: 'tailor' | 'company'
+  company_key: string
+  vacancy_id: number
+  status: 'queued' | 'running' | 'done' | 'error'
+  error: string
+  model: string
+  cv_id: number | null
+  letter_id: number | null
+  created_at: string
+  started_at: string
+  finished_at: string
+  title: string
+  company: string
+}
+
+export interface CompanyVerdict {
+  summary: string
+  pros?: string[]
+  cons?: string[]
+  red_flags?: string[]
+  confidence?: 'low' | 'medium' | 'high'
+}
+
+export interface Company {
+  key: string
+  name: string
+  url: string
+  info: { size?: string; offices?: string; site?: string; reviews_total?: number }
+  fetched_at: string
+  score: number | null
+  verdict: CompanyVerdict | Record<string, never>
+  model: string
+  rated_at: string
+}
+
+export interface Filters {
+  specializations: string[]
+  levels: string[]
+  technologies: string[]
+  work_format: 'any' | 'office' | 'remote'
+  office_locations: string[]
+  remote_countries: string[]
+  exclude_keywords: string[]
+}
+
+export interface Meta {
+  specializations: { value: string; label: string }[]
+  technologies: string[]
+  office_locations: string[]
+  remote_countries: string[]
+  ai_enabled: boolean
+  ai_provider?: string
+  ai_model?: string
+  ai_fallbacks?: string[]
+  company_model?: string
+  tailor_batch?: number
+  company_batch?: number
+  parse_interval: string
+}
+
+export interface Stats {
+  today: { applications: number; applications_goal: number; followups: number; followups_goal: number }
+  by_status: Partial<Record<Status, number>>
+  new_matching: number
+  total_found: number
+  last_parser_at: string
+}
+
+export interface Task {
+  id: number
+  title: string
+  due_date: string
+  done: boolean
+  vacancy_id: number | null
+  company?: string
+}
+
+export interface ParserRun {
+  id: number
+  started_at: string
+  finished_at: string
+  trigger: string
+  ok: boolean
+  found: number
+  inserted: number
+  log: string
+}
+
+export type VacancyPatch = Partial<Pick<Vacancy,
+  'url' | 'title' | 'company' | 'status' | 'starred' | 'notes' | 'salary' | 'level' | 'remote' | 'office' | 'cities' | 'description'>> & {
+  resume_id?: number
+  cover_letter_id?: number
+  clear_resume?: boolean
+  clear_cover_letter?: boolean
+}
+
+async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
+  const init: RequestInit = { method, headers: {} }
+  if (body instanceof FormData) {
+    init.body = body
+  } else if (body !== undefined) {
+    init.body = JSON.stringify(body)
+    ;(init.headers as Record<string, string>)['Content-Type'] = 'application/json'
+  }
+  const res = await fetch(url, init)
+  if (res.status === 204) return undefined as T
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error((data as { error?: string }).error || `HTTP ${res.status}`)
+  return data as T
+}
+
+export const api = {
+  feed: (tab: 'new' | 'not_interested' | 'saved') =>
+    request<Vacancy[]>('GET', `/api/vacancies?view=feed&tab=${tab}&full=1`),
+  board: (q = '') => request<Vacancy[]>('GET', `/api/vacancies?view=board&q=${encodeURIComponent(q)}`),
+  vacancy: (id: number) => request<VacancyDetail>('GET', `/api/vacancies/${id}`),
+  createVacancy: (v: VacancyPatch & { title: string }) => request<Vacancy>('POST', '/api/vacancies', v),
+  patchVacancy: (id: number, p: VacancyPatch) => request<Vacancy>('PATCH', `/api/vacancies/${id}`, p),
+  deleteVacancy: (id: number) => request<void>('DELETE', `/api/vacancies/${id}`),
+  tailor: (id: number) => request<TailorJob>('POST', `/api/vacancies/${id}/tailor`),
+  tailorJobs: () => request<TailorJob[]>('GET', '/api/tailor/jobs'),
+  tailorBatch: (ids: number[]) =>
+    request<{ queued: number; requests: number; batch_size: number }>('POST', '/api/tailor/batch', { vacancy_ids: ids }),
+  rateNewCompanies: () => request<{ queued: number; batch_size: number }>('POST', '/api/companies/rate-new'),
+  vacancyCompany: (id: number) =>
+    request<{ key: string; supported: boolean; company: Company | null }>('GET', `/api/vacancies/${id}/company`),
+  rateCompany: (vacancyId: number) => request<TailorJob>('POST', `/api/vacancies/${vacancyId}/company/rate`),
+  retryTailorJob: (id: number) => request<TailorJob>('POST', `/api/tailor/jobs/${id}/retry`),
+  deleteTailorJob: (id: number) => request<void>('DELETE', `/api/tailor/jobs/${id}`),
+
+  addContact: (vacancyId: number, c: Partial<Contact>) => request<Contact>('POST', `/api/vacancies/${vacancyId}/contacts`, c),
+  updateContact: (c: Contact) => request<Contact>('PUT', `/api/contacts/${c.id}`, c),
+  deleteContact: (id: number) => request<void>('DELETE', `/api/contacts/${id}`),
+
+  documents: (kind?: 'cv' | 'cover_letter', scope?: 'general') => {
+    const p = new URLSearchParams()
+    if (kind) p.set('kind', kind)
+    if (scope) p.set('scope', scope)
+    return request<Doc[]>('GET', `/api/documents?${p}`)
+  },
+  uploadDocument: (form: FormData) => request<Doc>('POST', '/api/documents', form),
+  updateDocument: (id: number, p: Partial<Pick<Doc, 'title' | 'content' | 'original'>>) =>
+    request<Doc>('PATCH', `/api/documents/${id}`, p),
+  deleteDocument: (id: number) => request<void>('DELETE', `/api/documents/${id}`),
+
+  tasks: () => request<Task[]>('GET', '/api/tasks'),
+  addTask: (t: Partial<Task>) => request<Task>('POST', '/api/tasks', t),
+  updateTask: (id: number, p: Partial<Task>) => request<void>('PATCH', `/api/tasks/${id}`, p),
+  deleteTask: (id: number) => request<void>('DELETE', `/api/tasks/${id}`),
+
+  stats: () => request<Stats>('GET', '/api/stats'),
+  meta: () => request<Meta>('GET', '/api/meta'),
+  filters: () => request<Filters>('GET', '/api/settings/filters'),
+  saveFilters: (f: Filters) => request<Filters>('PUT', '/api/settings/filters', f),
+  previewFilters: (f: Filters) => request<{ count: number }>('POST', '/api/filters/preview', f),
+  goals: () => request<{ daily_applications: number; daily_followups: number }>('GET', '/api/settings/goals'),
+  saveGoals: (g: { daily_applications: number; daily_followups: number }) => request('PUT', '/api/settings/goals', g),
+
+  parserRuns: () => request<{ running: boolean; interval: string; next_at: string; runs: ParserRun[] }>('GET', '/api/parsers/runs'),
+  runParsers: () => request<{ started: boolean }>('POST', '/api/parsers/run'),
+}
+
+// ---------- Довідники для UI ----------
+
+export const BOARD_COLUMNS: { status: Status; label: string; icon: string; empty?: string }[] = [
+  { status: 'shortlist', label: 'Обрані', icon: '★', empty: 'Сподобалась вакансія?\nДодай її в обрані зі стрічки' },
+  { status: 'applied', label: 'Відгуки', icon: '📋' },
+  { status: 'followup', label: 'Фолоу-апи', icon: '📞' },
+  { status: 'test', label: 'Тестові', icon: '📝', empty: 'Тестове надіслано?\nВітаємо, тягни сюди!' },
+  { status: 'interview', label: 'Співбесіди', icon: '🎙', empty: 'Покликали на співбесіду?\nТи знаєш, що робити!' },
+  { status: 'rejected', label: 'Відмови', icon: '✕', empty: 'Відмов поки немає' },
+  { status: 'offer', label: 'Офери', icon: '💼', empty: 'Тут будуть твої офери' },
+  { status: 'archive', label: 'Архів', icon: '🗄', empty: 'Порожньо' },
+]
+
+export const STATUS_LABEL: Record<Status, string> = {
+  new: 'Нова',
+  not_interested: 'Нецікаво',
+  shortlist: 'Обрана',
+  applied: 'Відгук',
+  followup: 'Фолоу-ап',
+  test: 'Тестове',
+  interview: 'Співбесіда',
+  rejected: 'Відмова',
+  offer: 'Офер',
+  archive: 'Архів',
+}
+
+export const LEVEL_LABEL: Record<string, string> = {
+  trainee: 'Trainee', junior: 'Junior', middle: 'Middle', senior: 'Senior', lead: 'Lead',
+}
+
+export const SOURCE_LABEL: Record<string, string> = { djinni: 'Djinni', dou: 'DOU', manual: 'Вручну' }

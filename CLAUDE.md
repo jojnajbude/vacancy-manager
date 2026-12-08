@@ -1,0 +1,5 @@
+- Test parsers without writing to the database using `python3 parsers/run.py --dry-run --source dou`.
+- Parsers read only specializations and levels from the filter; the backend applies the other filters.
+- A re-found vacancy updates only its description; keep its stage, notes and linked documents unchanged.
+- The packages in parsers/requirements.txt are optional; the parsers run on the Python standard library.
+- Every generated CV and cover letter must be in English only. The rule lives in `prompts/tailor.md` and is also enforced in the fixed request text in `backend/tailor.go`.

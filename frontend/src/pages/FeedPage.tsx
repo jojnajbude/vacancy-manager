@@ -1,0 +1,218 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { api, SOURCE_LABEL, type Doc, type Vacancy } from '../api'
+import { useStore } from '../store'
+import {
+  IBars, IBuilding, ICalendar, ICheck, IChevronLeft, IChevronRight, IExternal, IFile, IFilter, IMonitor, IPin, IPlus,
+  ISparkle, IStar, IX,
+} from '../icons'
+import { ago, formatText, levelText, locationText } from '../util'
+import ApplyDialog from '../components/ApplyDialog'
+import TailoredDocs from '../components/TailoredDocs'
+import TailorQueue from '../components/TailorQueue'
+import VacancyDescription from '../components/VacancyDescription'
+import CompanyCard from '../components/CompanyCard'
+
+type Tab = 'new' | 'not_interested' | 'saved'
+
+export default function FeedPage() {
+  const nav = useNavigate()
+  const { refresh, toast, meta, filters, setFilterOpen, version, enqueueTailor, jobFor } = useStore()
+  const [tab, setTab] = useState<Tab>('new')
+  const [lists, setLists] = useState<Record<Tab, Vacancy[]>>({ new: [], not_interested: [], saved: [] })
+  const [loaded, setLoaded] = useState(false)
+  const [idx, setIdx] = useState(0)
+  const [asked, setAsked] = useState(false) // після «Відгукнутися» питаємо, чи подався
+  const [applyFor, setApplyFor] = useState<Vacancy | null>(null)
+  const [docs, setDocs] = useState<Doc[]>([])
+
+  const load = useCallback(async () => {
+    const [n, ni, s] = await Promise.all([api.feed('new'), api.feed('not_interested'), api.feed('saved')])
+    setLists({ new: n, not_interested: ni, saved: s })
+    setLoaded(true)
+  }, [])
+
+  useEffect(() => { load().catch((e) => toast(e.message, true)) }, [load, toast, version])
+
+  const list = lists[tab]
+  const v: Vacancy | undefined = list[Math.min(idx, list.length - 1)]
+
+  useEffect(() => { setAsked(false); window.scrollTo(0, 0) }, [v?.id])
+  useEffect(() => {
+    setDocs([])
+    if (v) api.vacancy(v.id).then((d) => setDocs(d.documents)).catch(() => {})
+  }, [v?.id, version]) // id, не весь об'єкт; version — щоб підтягнути щойно готове CV
+
+  const go = useCallback((d: number) => setIdx((i) => Math.max(0, Math.min(list.length - 1, i + d))), [list.length])
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement).closest('input, textarea, select') || applyFor) return
+      if (e.key === 'ArrowRight') go(1)
+      if (e.key === 'ArrowLeft') go(-1)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [go, applyFor])
+
+  const done = async () => {
+    // Вакансія пішла зі стрічки: лишаємось на тій самій позиції, там уже наступна
+    await load()
+    refresh()
+  }
+
+  const notInterested = async () => {
+    if (!v) return
+    await api.patchVacancy(v.id, { status: tab === 'not_interested' ? 'new' : 'not_interested' })
+    done()
+  }
+
+  // «Обрані»: сподобалась — пізніше адаптуємо CV пачкою й подамось.
+  const shortlist = async () => {
+    if (!v) return
+    try {
+      await api.patchVacancy(v.id, { status: 'shortlist' })
+      toast('Додано в «Обрані» на дошці')
+    } catch (e) {
+      toast((e as Error).message, true)
+    }
+    done()
+  }
+
+  const toggleStar = async () => {
+    if (!v) return
+    await api.patchVacancy(v.id, { starred: !v.starred })
+    await load()
+  }
+
+  const respond = () => {
+    if (!v) return
+    if (v.url) window.open(v.url, '_blank', 'noopener')
+    setAsked(true)
+  }
+
+  // Адаптація йде у фоні: ставимо в чергу й можна гортати далі.
+  const tailor = () => {
+    if (!v) return
+    if (!meta?.ai_enabled) return toast('Агент вимкнений: додай GEMINI_API_KEY у файл .env і перезапусти бекенд', true)
+    enqueueTailor(v.id)
+  }
+  const queued = v ? jobFor(v.id) : null
+
+  const userTech = useMemo(() => new Set((filters?.technologies ?? []).map((t) => t.toLowerCase())), [filters])
+
+  return (
+    <div className="feed">
+      <header className="feed-top">
+        <button className="icon-btn" onClick={() => nav('/')}><IChevronLeft size={20} /></button>
+        <h1>Вакансії</h1>
+        <div className="tabs">
+          {([['new', 'Нові'], ['not_interested', 'Нецікаві'], ['saved', 'Збережені']] as [Tab, string][]).map(([t, l]) => (
+            <button key={t} className={tab === t ? 'on' : ''} onClick={() => { setTab(t); setIdx(0) }}>{l} ({lists[t].length})</button>
+          ))}
+        </div>
+        <button className="icon-btn" title="Фільтр" onClick={() => setFilterOpen(true)}><IFilter size={18} /></button>
+        <div className="grow" />
+        <div className="hint"><IFile size={22} />Додай шаблон супровідного листа, щоб легко адаптувати його під різні вакансії</div>
+        <button className="btn dark" onClick={() => nav('/documents')}>Додати супровідний лист <IPlus /></button>
+        <TailorQueue />
+        <button className="btn dark" disabled={!v || !!queued} onClick={tailor}>
+          <ISparkle />{queued ? (queued.job.status === 'running' ? 'Агент пише…' : `У черзі (${queued.place})`) : 'Адаптувати під цю вакансію'}
+        </button>
+      </header>
+
+      {loaded && !v && (
+        <div className="feed-empty">
+          <h2>{tab === 'new' ? 'Нових вакансій немає' : 'Тут порожньо'}</h2>
+          <p>{tab === 'new'
+            ? 'Парсер перевіряє Djinni і DOU кожні 4 години. Можна запустити його зараз або розширити фільтр.'
+            : 'Сюди потраплять вакансії, які ти позначиш.'}</p>
+          {tab === 'new' && (
+            <div className="row" style={{ justifyContent: 'center' }}>
+              <button className="btn" onClick={() => setFilterOpen(true)}>Змінити фільтр</button>
+              <button className="btn primary" onClick={() => nav('/parsers')}>До парсерів</button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {v && (
+        <div className="feed-wrap">
+          <article className="feed-main">
+            <div className="row">
+              <div className="feed-idx">{Math.min(idx, list.length - 1) + 1}/{list.length}</div>
+              <div className="grow" />
+              <button className="btn ghost sm icon" disabled={idx === 0} onClick={() => go(-1)}><IChevronLeft /></button>
+              <button className="btn ghost sm icon" disabled={idx >= list.length - 1} onClick={() => go(1)}><IChevronRight /></button>
+              <span className="kbd">← →</span>
+            </div>
+            <h1 className="feed-title">{v.title}</h1>
+            <div className="feed-meta">
+              {v.company && <span><IBuilding size={14} />{v.company}</span>}
+              {locationText(v) && <><i className="sep" /><span><IPin size={14} />{locationText(v)}</span></>}
+              {formatText(v) && <><i className="sep" /><span><IMonitor size={14} />{formatText(v)}</span></>}
+              {v.level && <><i className="sep" /><span><IBars size={14} />{levelText(v.level)}</span></>}
+              <i className="sep" /><span><ICalendar size={14} />{ago(v.published_at || v.found_at)}</span>
+              {v.salary && <><i className="sep" /><span>💰 {v.salary}</span></>}
+              <i className="sep" /><a href={v.url} target="_blank" rel="noreferrer">{SOURCE_LABEL[v.source] ?? v.source} <IExternal size={12} /></a>
+            </div>
+
+            {v.skills.length > 0 && (
+              <>
+                <h2>Навички та технології</h2>
+                <div className="chips">
+                  {v.skills.map((s) => <span key={s} className={`chip ${userTech.has(s.toLowerCase()) ? 'hit' : ''}`}>{s}</span>)}
+                </div>
+              </>
+            )}
+
+            <h2>Опис вакансії</h2>
+            <VacancyDescription html={v.description || ''} />
+
+            <div className="facts">
+              {v.experience && <p><b>Experience requirement:</b> {v.experience}</p>}
+              {v.english && <p><b>English level:</b> {v.english}</p>}
+              <p><b>Work format:</b> {formatText(v) || 'не вказано'}</p>
+              {v.level && <p><b>Level:</b> {levelText(v.level)}</p>}
+            </div>
+          </article>
+
+          <aside className="feed-side">
+            <h3 className="side-title">{v.company || 'Компанія'}</h3>
+            <CompanyCard v={v} />
+            <h3 className="side-title" style={{ fontSize: 15 }}>Під цю вакансію</h3>
+            <TailoredDocs docs={docs} onChange={() => api.vacancy(v.id).then((d) => setDocs(d.documents))} />
+          </aside>
+        </div>
+      )}
+
+      {v && (
+        <div className="actionbar">
+          {asked && <span className="q">Ти подався на цю вакансію?</span>}
+          {asked ? (
+            <>
+              <button className="btn dark" onClick={() => setApplyFor(v)}>Так, я подався <ICheck /></button>
+              <button className="btn light icon" title="Відкрити ще раз" onClick={() => v.url && window.open(v.url, '_blank', 'noopener')}><IExternal /></button>
+            </>
+          ) : (
+            <button className="btn dark" onClick={respond}>Відгукнутися <IExternal /></button>
+          )}
+          <button className="btn light" title="Сподобалась: у колонку «Обрані» на дошці, звідти CV адаптуються пачкою" onClick={shortlist}>
+            <IStar filled />В обрані
+          </button>
+          <button className="btn light" onClick={notInterested}>
+            {tab === 'not_interested' ? <>Повернути в нові</> : <><IX />Не цікаво</>}
+          </button>
+          <button className="btn light icon" title={v.starred ? 'Прибрати із збережених' : 'Зберегти'} onClick={toggleStar}>
+            <IStar filled={v.starred} />
+          </button>
+        </div>
+      )}
+
+      {applyFor && (
+        <ApplyDialog vacancy={applyFor} onClose={() => setApplyFor(null)} onDone={() => { setApplyFor(null); done() }} />
+      )}
+    </div>
+  )
+}
+

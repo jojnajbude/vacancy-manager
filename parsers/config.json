@@ -1,0 +1,46 @@
+{
+  "specializations": {
+    "frontend_fullstack": {
+      "label": "Frontend & Full-stack",
+      "djinni": ["JavaScript", "Fullstack", "Front End"],
+      "dou": ["Front End", "Node.js"]
+    },
+    "node_backend": {
+      "label": "Node.js Backend",
+      "djinni": ["Node.js"],
+      "dou": ["Node.js"]
+    },
+    "react_native": {
+      "label": "React Native / Mobile",
+      "djinni": ["React Native"],
+      "dou": ["search:React Native"]
+    },
+    "go_backend": {
+      "label": "Go Backend",
+      "djinni": ["Golang"],
+      "dou": ["Golang"]
+    },
+    "qa": {
+      "label": "QA",
+      "djinni": ["QA"],
+      "dou": ["QA"]
+    }
+  },
+
+  "dou_experience": {
+    "junior": ["0-1", "1-3"],
+    "middle": ["1-3", "3-5"],
+    "senior": ["3-5", "5plus"]
+  },
+
+  "technologies": [
+    "JavaScript", "TypeScript", "React.js", "Next.js", "Vue.js", "Nuxt", "Angular", "Svelte", "Redux",
+    "Node.js", "Express.js", "NestJS", "GraphQL", "REST API", "HTML", "CSS", "SCSS", "Tailwind",
+    "React Native", "Expo", "Go", "Python", "PHP", "Java", "C#",
+    "PostgreSQL", "MySQL", "MongoDB", "Redis", "Docker", "Kubernetes", "AWS", "GCP", "Firebase",
+    "Git", "Jest", "Cypress", "Playwright", "Webpack", "Vite", "Figma", "WebSocket", "Three.js"
+  ],
+
+  "djinni_max_detail_pages": 80,
+  "request_delay_seconds": 1.0
+}
