@@ -22,6 +22,11 @@ export default function FeedPage() {
   const routeId = idParam && /^\d+$/.test(idParam) ? Number(idParam) : null
   const nav = useNavigate()
   const { refresh, toast, meta, filters, setFilterOpen, version, enqueueTailor, jobFor } = useStore()
+  // Підказка про шаблон листа — лише поки шаблону немає.
+  const [hasLetter, setHasLetter] = useState<boolean | null>(null)
+  useEffect(() => {
+    api.documents().then((d) => setHasLetter(d.some((x) => x.kind === 'cover_letter' && x.vacancy_id === null))).catch(() => {})
+  }, [])
   const [tab, setTab] = useState<Tab>('new')
   const [lists, setLists] = useState<Record<Tab, Vacancy[]>>({ new: [], not_interested: [], saved: [] })
   const [loaded, setLoaded] = useState(false)
@@ -155,7 +160,7 @@ export default function FeedPage() {
   // Адаптація йде у фоні: ставимо в чергу й можна гортати далі.
   const tailor = () => {
     if (!v) return
-    if (!meta?.ai_enabled) return toast('Агент вимкнений: додай GEMINI_API_KEY у файл .env і перезапусти бекенд', true)
+    if (!meta?.ai_enabled) return toast('Агент вимкнений: додай ключ Gemini або Claude у «Налаштуваннях»', true)
     enqueueTailor(v.id)
   }
   const queued = v ? jobFor(v.id) : null
@@ -181,8 +186,12 @@ export default function FeedPage() {
         </button>
         <button className="icon-btn" title="Фільтр" onClick={() => setFilterOpen(true)}><IFilter size={18} /></button>
         <div className="grow" />
-        <div className="hint"><IFile size={22} />Додай шаблон супровідного листа, щоб легко адаптувати його під різні вакансії</div>
-        <button className="btn dark" onClick={() => nav('/documents')}>Додати супровідний лист <IPlus /></button>
+        {hasLetter === false && (
+          <>
+            <div className="hint"><IFile size={22} />Додай шаблон супровідного листа, щоб легко адаптувати його під різні вакансії</div>
+            <button className="btn dark" onClick={() => nav('/documents')}>Додати супровідний лист <IPlus /></button>
+          </>
+        )}
         <TailorQueue />
         <button className="btn dark" disabled={!v || !!queued} onClick={tailor}>
           <ISparkle />{queued ? (queued.job.status === 'running' ? 'Агент пише…' : `У черзі (${queued.place})`) : 'Адаптувати під цю вакансію'}

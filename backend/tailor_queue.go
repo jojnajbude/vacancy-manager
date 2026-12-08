@@ -47,6 +47,7 @@ type TailorJob struct {
 	CreatedAt  string `json:"created_at"`
 	StartedAt  string `json:"started_at"`
 	FinishedAt string `json:"finished_at"`
+	Dismissed  bool   `json:"dismissed"` // прибрана зі сповіщень «Агента», лишається в історії
 	Title      string `json:"title"`
 	Company    string `json:"company"`
 }
@@ -69,7 +70,7 @@ func (q *TailorQueue) Start(ctx context.Context) error {
 		return err
 	}
 	// Черга з'явилась раніше за оцінку компаній — додаємо колонки в наявну таблицю.
-	for _, col := range []string{`kind TEXT NOT NULL DEFAULT 'tailor'`, `company_key TEXT NOT NULL DEFAULT ''`} {
+	for _, col := range []string{`kind TEXT NOT NULL DEFAULT 'tailor'`, `company_key TEXT NOT NULL DEFAULT ''`, `dismissed INTEGER NOT NULL DEFAULT 0`} {
 		if _, err := q.app.db.Exec(`ALTER TABLE tailor_jobs ADD COLUMN ` + col); err != nil && !strings.Contains(err.Error(), "duplicate column") {
 			return err
 		}
@@ -262,7 +263,7 @@ func (a *App) tailorJob(id int64) (TailorJob, error) {
 
 func (a *App) tailorJobs(where string, args ...any) ([]TailorJob, error) {
 	rows, err := a.db.Query(`SELECT j.id, j.kind, j.company_key, j.vacancy_id, j.status, j.error, j.model, j.cv_id, j.letter_id,
-		j.created_at, j.started_at, j.finished_at, v.title, v.company
+		j.created_at, j.started_at, j.finished_at, j.dismissed, v.title, v.company
 		FROM tailor_jobs j JOIN vacancies v ON v.id = j.vacancy_id WHERE `+where+` ORDER BY j.id DESC`, args...)
 	if err != nil {
 		return nil, err
@@ -272,7 +273,7 @@ func (a *App) tailorJobs(where string, args ...any) ([]TailorJob, error) {
 	for rows.Next() {
 		var j TailorJob
 		if err := rows.Scan(&j.ID, &j.Kind, &j.CompanyKey, &j.VacancyID, &j.Status, &j.Error, &j.Model, &j.CVID, &j.LetterID,
-			&j.CreatedAt, &j.StartedAt, &j.FinishedAt, &j.Title, &j.Company); err != nil {
+			&j.CreatedAt, &j.StartedAt, &j.FinishedAt, &j.Dismissed, &j.Title, &j.Company); err != nil {
 			return nil, err
 		}
 		out = append(out, j)
@@ -373,7 +374,7 @@ func (a *App) handleRateNewCompanies(w http.ResponseWriter, r *http.Request) {
 // GET /api/tailor/jobs — активні задачі й завершені за останню добу.
 func (a *App) handleTailorJobs(w http.ResponseWriter, r *http.Request) {
 	since := time.Now().UTC().Add(-24 * time.Hour).Format("2006-01-02T15:04:05Z")
-	jobs, err := a.tailorJobs(`j.status IN ('queued', 'running') OR j.finished_at >= ?`, since)
+	jobs, err := a.tailorJobs(`j.status IN ('queued', 'running') OR (j.finished_at >= ? AND j.dismissed = 0)`, since)
 	if err != nil {
 		httpError(w, err)
 		return
@@ -387,7 +388,7 @@ func (a *App) handleTailorRetry(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	res, err := a.db.Exec(`UPDATE tailor_jobs SET status = 'queued', error = '', started_at = '', finished_at = ''
+	res, err := a.db.Exec(`UPDATE tailor_jobs SET status = 'queued', error = '', started_at = '', finished_at = '', dismissed = 0
 		WHERE id = ? AND status = 'error'`, id)
 	if err != nil {
 		httpError(w, err)
@@ -432,4 +433,39 @@ func (a *App) handleTailorDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// POST /api/tailor/jobs/dismiss — прибрати зі сповіщень «Агента» всі готові й невдалі задачі.
+// Задачі лишаються в історії; ті, що в черзі й у роботі, не зачіпаються.
+func (a *App) handleTailorDismissAll(w http.ResponseWriter, r *http.Request) {
+	res, err := a.db.Exec(`UPDATE tailor_jobs SET dismissed = 1 WHERE status IN ('done', 'error') AND dismissed = 0`)
+	if err != nil {
+		httpError(w, err)
+		return
+	}
+	n, _ := res.RowsAffected()
+	writeJSON(w, map[string]int64{"dismissed": n})
+}
+
+// POST /api/tailor/jobs/{id}/dismiss — прибрати одну готову задачу зі сповіщень.
+func (a *App) handleTailorDismiss(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	if _, err := a.db.Exec(`UPDATE tailor_jobs SET dismissed = 1 WHERE id = ? AND status IN ('done', 'error')`, id); err != nil {
+		httpError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// GET /api/tailor/history — усі задачі агента (зокрема прибрані зі сповіщень), найновіші спершу.
+func (a *App) handleTailorHistory(w http.ResponseWriter, r *http.Request) {
+	jobs, err := a.tailorJobs(`1 = 1`)
+	if err != nil {
+		httpError(w, err)
+		return
+	}
+	writeJSON(w, jobs)
 }

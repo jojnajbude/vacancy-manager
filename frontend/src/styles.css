@@ -311,7 +311,7 @@ pre.log { background: #100d17; border-radius: 8px; padding: 12px; font-size: 12p
   position: absolute; right: 0; top: calc(100% + 8px); width: 380px; max-height: 70vh; overflow-y: auto; z-index: 45;
   background: var(--bg-2); border: 1px solid var(--line-2); border-radius: 10px; box-shadow: 0 12px 40px #0009; padding: 8px;
 }
-.tq-h { font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .3px; padding: 6px 8px 10px; }
+.tq-h { display: flex; align-items: center; gap: 8px; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .3px; padding: 6px 8px 10px; }
 .tq-item { display: flex; align-items: flex-start; gap: 4px; padding: 8px; border-radius: 8px; }
 .tq-item:hover { background: var(--panel); }
 .tq-name { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -463,3 +463,16 @@ pre.log { background: #100d17; border-radius: 8px; padding: 12px; font-size: 12p
 .cvb-item > .cvb-bar { display: flex; justify-content: flex-end; margin: -4px -4px 4px 0; }
 .cvb-row > .cvb-bar { display: flex; }
 .cvb-foot { display: flex; align-items: center; gap: 8px; margin-top: 10px; position: sticky; bottom: 0; background: var(--panel); padding: 8px 0; }
+.tq-h .btn { text-transform: none; letter-spacing: 0; font-weight: 600; margin: -4px 0; }
+.tq-empty { padding: 6px 8px 10px; }
+
+/* Селектори: своя стрілка з відступом справа замість системної, що липне до краю */
+select.select, select.select.status {
+  -webkit-appearance: none; appearance: none;
+  padding-right: 34px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%239d93b8' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 12px center; background-size: 12px;
+  cursor: pointer;
+}
+.tbl select.select { padding-right: 26px; background-position: right 8px center; background-size: 10px; }
+select.select option { background: var(--bg-2); color: var(--text); }

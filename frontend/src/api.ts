@@ -82,6 +82,7 @@ export interface TailorJob {
   created_at: string
   started_at: string
   finished_at: string
+  dismissed: boolean
   title: string
   company: string
 }
@@ -201,6 +202,9 @@ export const api = {
   rateCompany: (vacancyId: number) => request<TailorJob>('POST', `/api/vacancies/${vacancyId}/company/rate`),
   retryTailorJob: (id: number) => request<TailorJob>('POST', `/api/tailor/jobs/${id}/retry`),
   deleteTailorJob: (id: number) => request<void>('DELETE', `/api/tailor/jobs/${id}`),
+  dismissFinishedJobs: () => request<{ dismissed: number }>('POST', '/api/tailor/jobs/dismiss'),
+  dismissTailorJob: (id: number) => request<void>('POST', `/api/tailor/jobs/${id}/dismiss`),
+  tailorHistory: () => request<TailorJob[]>('GET', '/api/tailor/history'),
 
   addContact: (vacancyId: number, c: Partial<Contact>) => request<Contact>('POST', `/api/vacancies/${vacancyId}/contacts`, c),
   updateContact: (c: Contact) => request<Contact>('PUT', `/api/contacts/${c.id}`, c),

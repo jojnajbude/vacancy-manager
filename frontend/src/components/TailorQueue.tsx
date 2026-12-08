@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { api, type TailorJob } from '../api'
 import { useStore } from '../store'
-import { ISparkle, IX, IRefresh } from '../icons'
+import { IBot, IHistory, IX, IRefresh } from '../icons'
 import { ago } from '../util'
 
 const STATUS: Record<TailorJob['status'], string> = {
@@ -15,6 +16,7 @@ const STATUS: Record<TailorJob['status'], string> = {
 export default function TailorQueue() {
   const { jobs, reloadJobs, toast } = useStore()
   const [open, setOpen] = useState(false)
+  const nav = useNavigate()
   const ref = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -24,7 +26,6 @@ export default function TailorQueue() {
     return () => document.removeEventListener('mousedown', onDown)
   }, [open])
 
-  if (jobs.length === 0) return null
   const active = jobs.filter((j) => j.status === 'queued' || j.status === 'running').length
   const failed = jobs.filter((j) => j.status === 'error').length
 
@@ -40,13 +41,20 @@ export default function TailorQueue() {
   return (
     <div className="tq" ref={ref}>
       <button className={`tq-btn ${active ? 'busy' : ''}`} onClick={() => setOpen(!open)} title="Черга агента: адаптації CV й оцінки компаній">
-        <ISparkle size={16} />
+        <IBot size={16} />
         {active ? `Агент: ${active}` : 'Агент'}
         {failed > 0 && <span className="tq-err">{failed}</span>}
       </button>
       {open && (
         <div className="tq-pop">
-          <div className="tq-h">Черга агента</div>
+          <div className="tq-h">
+            <span className="grow">Черга агента</span>
+            {jobs.length > active && (
+              <button className="btn ghost sm" title="Прибрати готові й невдалі задачі зі сповіщень. Вони лишаться в історії агента"
+                onClick={() => act(() => api.dismissFinishedJobs())}>Clear all</button>
+            )}
+            <button className="icon-btn" title="Історія агента: усі задачі" onClick={() => { setOpen(false); nav('/agent') }}><IHistory size={15} /></button>
+          </div>
           {[...jobs].sort((a, b) => rank(a) - rank(b) || (a.status === 'queued' ? a.id - b.id : b.id - a.id)).map((j) => (
             <div key={j.id} className="tq-item">
               <div className="grow" style={{ minWidth: 0 }}>
@@ -61,10 +69,12 @@ export default function TailorQueue() {
               {j.status === 'error' && (
                 <button className="icon-btn" title="Спробувати ще раз" onClick={() => act(() => api.retryTailorJob(j.id))}><IRefresh size={15} /></button>
               )}
-              <button className="icon-btn" title={j.status === 'queued' || j.status === 'running' ? 'Скасувати' : 'Прибрати зі списку'}
-                onClick={() => act(() => api.deleteTailorJob(j.id))}><IX size={15} /></button>
+              {j.status === 'queued' || j.status === 'running'
+                ? <button className="icon-btn" title="Скасувати" onClick={() => act(() => api.deleteTailorJob(j.id))}><IX size={15} /></button>
+                : <button className="icon-btn" title="Прибрати зі сповіщень (лишиться в історії)" onClick={() => act(() => api.dismissTailorJob(j.id))}><IX size={15} /></button>}
             </div>
           ))}
+          {!jobs.length && <div className="tq-empty small dim">Сповіщень немає. Усі задачі — в історії.</div>}
           <div className="tq-foot">Готові CV і листи — у вакансії та на сторінці «Мої CV»; оцінки — у картці компанії.</div>
         </div>
       )}

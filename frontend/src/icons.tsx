@@ -54,3 +54,11 @@ export const IWeb = (p: P) => (
 export const ISliders = (p: P) => <Icon {...p}><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0" /><circle cx="16" cy="6" r="2" /><circle cx="10" cy="12" r="2" /><circle cx="18" cy="18" r="2" /></Icon>
 export const IKey = (p: P) => <Icon {...p}><circle cx="8" cy="15" r="4" /><path d="m10.8 12.2 8.2-8.2M16 7l2.5 2.5M14 9l2 2" /></Icon>
 export const ISend = (p: P) => <Icon {...p}><path d="M21 3 10.5 13.5M21 3l-6.5 18-4-7.5L3 9.5 21 3Z" /></Icon>
+export const IBot = (p: P) => (
+  <Icon {...p}>
+    <rect x="4" y="8" width="16" height="12" rx="3" /><path d="M12 8V4.5" /><circle cx="12" cy="3.5" r="1" />
+    <circle cx="9" cy="13.5" r="1.2" fill="currentColor" stroke="none" /><circle cx="15" cy="13.5" r="1.2" fill="currentColor" stroke="none" />
+    <path d="M9.5 17h5M2 13v3M22 13v3" />
+  </Icon>
+)
+export const IHistory = (p: P) => <Icon {...p}><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5M12 7v5l3 2" /></Icon>

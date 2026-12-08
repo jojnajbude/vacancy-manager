@@ -9,6 +9,7 @@ import DocumentsPage from './pages/DocumentsPage'
 import ParsersPage from './pages/ParsersPage'
 import SettingsPage from './pages/SettingsPage'
 import AllVacanciesPage from './pages/AllVacanciesPage'
+import AgentHistoryPage from './pages/AgentHistoryPage'
 import FilterPanel from './components/FilterPanel'
 import TailorQueue from './components/TailorQueue'
 
@@ -23,6 +24,7 @@ export default function App() {
         <Route path="/documents" element={<Shell><DocumentsPage /></Shell>} />
         <Route path="/parsers" element={<Shell><ParsersPage /></Shell>} />
         <Route path="/settings" element={<Shell><SettingsPage /></Shell>} />
+        <Route path="/agent" element={<Shell><AgentHistoryPage /></Shell>} />
         <Route path="/feed/:id?" element={<FeedPage />} />
       </Routes>
       {filterOpen && <FilterPanel />}
