@@ -2,22 +2,19 @@ import { useEffect, useRef, useState } from 'react'
 import { downloadCvPdf, previewCv } from '../cv/download'
 import { api, type Doc } from '../api'
 import { useStore } from '../store'
+import CvBuilder from '../components/CvBuilder'
 import { IExternal, IFile, ITrash, IUpload } from '../icons'
 import { dateTime } from '../util'
 
 export default function DocumentsPage() {
   const { toast, meta } = useStore()
   const [docs, setDocs] = useState<Doc[]>([])
-  const [cvText, setCvText] = useState('')
   const [over, setOver] = useState(false)
   const [letter, setLetter] = useState<{ id?: number; title: string; content: string } | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const extraRef = useRef<HTMLInputElement>(null)
 
-  const load = () => api.documents().then((d) => {
-    setDocs(d)
-    setCvText(d.find((x) => x.kind === 'cv' && x.original)?.content ?? '')
-  })
+  const load = () => api.documents().then(setDocs)
   useEffect(() => { load().catch((e) => toast(e.message, true)) }, [])
 
   const original = docs.find((d) => d.kind === 'cv' && d.original)
@@ -33,7 +30,7 @@ export default function DocumentsPage() {
     try {
       const d = await api.uploadDocument(form)
       await load()
-      toast(d.content ? 'CV завантажено, текст витягнуто' : 'CV завантажено. Текст не витягнувся — встав його вручну нижче', !d.content)
+      toast(d.content ? 'CV завантажено, текст витягнуто' : 'CV завантажено. Текст не витягнувся — заповни форму нижче вручну', !d.content)
     } catch (e) {
       toast((e as Error).message, true)
     }
@@ -84,17 +81,14 @@ export default function DocumentsPage() {
               <IUpload size={26} /><div style={{ marginTop: 8 }}>Перетягни сюди CV (PDF, DOCX) або натисни, щоб обрати</div>
             </div>
           )}
-          {original && (
-            <>
-              <label className="label" style={{ marginTop: 16 }}>Текст CV, з яким працює агент (можна правити)</label>
-              <textarea className="textarea" style={{ minHeight: 320, fontSize: 13 }} value={cvText} onChange={(e) => setCvText(e.target.value)} />
-              <div className="row" style={{ marginTop: 8 }}>
-                <span className="small dim grow">{meta?.ai_enabled ? `Агент адаптації увімкнений: ${meta.ai_provider === 'gemini' ? 'Gemini' : 'Claude'} (${meta.ai_model})${meta.ai_fallbacks?.length ? `, запасні: ${meta.ai_fallbacks.join(', ')}` : ''}` : 'Агент вимкнений: потрібен GEMINI_API_KEY у .env'}</span>
-                <button className="btn sm primary" disabled={cvText === original.content}
-                  onClick={async () => { await api.updateDocument(original.id, { content: cvText }); toast('Збережено'); load() }}>Зберегти текст</button>
-              </div>
-            </>
-          )}
+          <div className="row" style={{ margin: '16px 0 8px' }}>
+            <h2 className="grow" style={{ margin: 0 }}>CV для агента</h2>
+          </div>
+          <p className="small muted" style={{ marginTop: 0 }}>
+            З цієї форми генерується текст, з яким агент адаптує CV під вакансії.{' '}
+            {meta?.ai_enabled ? `Агент: ${meta.ai_provider === 'gemini' ? 'Gemini' : 'Claude'} (${meta.ai_model}).` : 'Агент вимкнений: додай ключ у «Налаштуваннях».'}
+          </p>
+          <CvBuilder original={original} onSaved={load} />
         </section>
 
         <div>

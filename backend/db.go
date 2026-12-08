@@ -11,7 +11,7 @@ import (
 const (
 	StatusNew           = "new"
 	StatusNotInterested = "not_interested"
-	StatusShortlist     = "shortlist" // «Обрані»: сподобалась, хочу податись (ще не подався)
+	StatusShortlist     = "shortlist" // «Буду подаватися»: збираюсь податись, CV ще адаптується (ще не подався)
 	StatusApplied       = "applied"
 	StatusFollowup      = "followup"
 	StatusTest          = "test"

@@ -43,7 +43,11 @@ type Vacancy struct {
 	// Похідні поля для списків
 	ResumeTitle      string `json:"resume_title"`
 	CoverLetterTitle string `json:"cover_letter_title"`
-	ContactsCount    int    `json:"contacts_count"`
+	// Лише для view=all (сторінка «Усі вакансії»)
+	Matches       *bool    `json:"matches,omitempty"`       // проходить фільтр стрічки
+	CompanyScore  *float64 `json:"company_score,omitempty"` // оцінка компанії 0–10, якщо є
+	ContactsCount int      `json:"contacts_count"`
+	HasTailoredCV bool     `json:"has_tailored_cv"` // агент уже написав CV під цю вакансію
 }
 
 const vacancyCols = `v.id, v.source, v.external_id, v.url, v.title, v.company, v.specialization, v.level,
@@ -51,7 +55,8 @@ const vacancyCols = `v.id, v.source, v.external_id, v.url, v.title, v.company, v
 	v.published_at, v.found_at, v.status, v.starred, v.manual, v.notes, v.resume_id, v.cover_letter_id,
 	v.applied_at, v.updated_at,
 	COALESCE(r.title, ''), COALESCE(c.title, ''),
-	(SELECT COUNT(*) FROM contacts ct WHERE ct.vacancy_id = v.id)`
+	(SELECT COUNT(*) FROM contacts ct WHERE ct.vacancy_id = v.id),
+	EXISTS(SELECT 1 FROM documents td WHERE td.vacancy_id = v.id AND td.kind = 'cv')`
 
 const vacancyFrom = ` FROM vacancies v
 	LEFT JOIN documents r ON r.id = v.resume_id
@@ -66,7 +71,7 @@ func scanVacancy(s scanner) (*Vacancy, error) {
 	err := s.Scan(&v.ID, &v.Source, &v.ExternalID, &v.URL, &v.Title, &v.Company, &v.Specialization, &v.Level,
 		&v.Remote, &v.Office, &cities, &v.Country, &v.Salary, &skills, &v.Description, &v.Experience, &v.English,
 		&v.PublishedAt, &v.FoundAt, &v.Status, &v.Starred, &v.Manual, &v.Notes, &resumeID, &coverID,
-		&v.AppliedAt, &v.UpdatedAt, &v.ResumeTitle, &v.CoverLetterTitle, &v.ContactsCount)
+		&v.AppliedAt, &v.UpdatedAt, &v.ResumeTitle, &v.CoverLetterTitle, &v.ContactsCount, &v.HasTailoredCV)
 	if err != nil {
 		return nil, err
 	}
@@ -153,7 +158,10 @@ func (a *App) handleListVacancies(w http.ResponseWriter, r *http.Request) {
 	case "board":
 		list, err = a.queryVacancies(`v.status NOT IN ('new', 'not_interested') ORDER BY v.updated_at DESC`)
 	default:
-		list, err = a.queryVacancies(`1 = 1 ORDER BY v.found_at DESC LIMIT 1000`)
+		list, err = a.queryVacancies(`1 = 1 ORDER BY v.found_at DESC LIMIT 5000`)
+		if err == nil {
+			a.annotateAll(list)
+		}
 	}
 	if err != nil {
 		httpError(w, err)
@@ -516,3 +524,26 @@ func pathID(w http.ResponseWriter, r *http.Request) (int64, bool) {
 }
 
 var errNotFound = errors.New("not found")
+
+// annotateAll додає до списку «Усі вакансії» відповідність фільтру й оцінку компанії.
+func (a *App) annotateAll(list []*Vacancy) {
+	f := getSetting(a.db, "filters", defaultFilters())
+	scores := map[string]float64{}
+	if rows, err := a.db.Query(`SELECT key, score FROM companies WHERE score IS NOT NULL`); err == nil {
+		for rows.Next() {
+			var k string
+			var s float64
+			if rows.Scan(&k, &s) == nil {
+				scores[k] = s
+			}
+		}
+		rows.Close()
+	}
+	for _, v := range list {
+		m := f.matches(v)
+		v.Matches = &m
+		if s, ok := scores[companyKey(v)]; ok {
+			v.CompanyScore = &s
+		}
+	}
+}

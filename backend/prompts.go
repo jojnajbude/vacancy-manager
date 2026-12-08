@@ -46,7 +46,7 @@ var promptDefs = []promptDef{
 	},
 	{
 		Key: "tailor_batch", File: "tailor-batch.md", Title: "Агент CV: пакетний запит (кілька вакансій)",
-		Help:    "Текст запиту, коли кілька вакансій з «Обраних» адаптуються одним запитом. Відповідь ділиться на блоки за маркерами ===VACANCY <id>===, ===COVER_LETTER=== і ===END===, тож вони мають лишитись у тексті.",
+		Help:    "Текст запиту, коли кілька вакансій з «Буду подаватися» адаптуються одним запитом. Відповідь ділиться на блоки за маркерами ===VACANCY <id>===, ===COVER_LETTER=== і ===END===, тож вони мають лишитись у тексті.",
 		Default: defaultTailorBatch,
 		Vars: map[string]string{
 			"cv": "текст оригінального CV", "letter_template": "шаблон супровідного листа (порожньо, якщо шаблону немає)",
@@ -59,6 +59,13 @@ var promptDefs = []promptDef{
 		Key: "cv_structure", File: "cv-structure.md", Title: "Структура CV",
 		Help:    "Обов'язкова структура Markdown для кожного CV. З неї будується PDF у дві колонки: заголовки ## Summary, ## Experience, ## Skills тощо краще не перейменовувати, інакше розділи потраплять не в ту колонку.",
 		Default: defaultCVStructure,
+	},
+	{
+		Key: "cv_extract", File: "cv-extract.md", Title: "Форма CV: розбір тексту CV",
+		Help:    "Запит для кнопки «Заповнити з тексту CV» на сторінці «Мої CV»: модель розкладає текст завантаженого CV на поля форми. Іде на модель оцінки компаній (Flash Lite), відповідь — JSON у вказаній формі; назви полів міняти не можна.",
+		Default: defaultCVExtract,
+		Vars:    map[string]string{"cv": "текст оригінального CV"},
+		Need:    []string{"{{cv}}", "\"experience\"", "\"languages\""},
 	},
 	{
 		Key: "company_system", File: "company.md", Title: "Оцінка компанії: інструкції (system)",
@@ -235,6 +242,8 @@ You adapt a candidate's original CV to a specific vacancy so it passes ATS and r
 - Reorder, rephrase and emphasise what is relevant; mirror the vacancy's keywords where they are true for the candidate.
 - Write the CV in English only, whatever the language of the original CV or the vacancy (translate if needed).
 - Output Markdown only.
+- The job title line under the name is generic, never the vacancy title: write "Senior Full Stack Developer" for senior or lead vacancies and "Full Stack Developer" for any other level. Never put technologies or a stack in it (no "Node.js", "Go", "React", "+"), and never write "Middle", "Strong Middle", "Junior", "Trainee" or "Lead". Job titles inside Experience stay as in the original CV.
+- Language levels: copy every language and its level exactly as the original CV gives them (for example "- **English:** C1"); never raise, lower or rephrase a level, and never add a language the CV does not list. If the cover letter mentions a language level, it is the same level.
 
 ## Rules for the cover letter
 - Write in English only, whatever the language of the vacancy.
@@ -290,7 +299,7 @@ Each CV must follow exactly this structure (it is turned into a two-column PDF):
 {{cv_structure}}`
 
 const defaultCVStructure = `# Full Name
-Target job title for this vacancy
+Senior Full Stack Developer (or Full Stack Developer; generic, no stack, never Middle/Junior)
 City, Country | +phone | email | [LinkedIn](https://full-url) | [GitHub](https://full-url)
 
 ## Summary
@@ -316,7 +325,7 @@ City, Country | +phone | email | [LinkedIn](https://full-url) | [GitHub](https:/
 (only if present in the original CV)
 
 ## Languages
-- **Language:** level
+- **Language:** level (exactly as in the original CV)
 
 Rules for the structure: use these English headings exactly; omit a section only if the original CV has nothing for it;
 put every contact from the original CV on the contact line; write every link as a Markdown link with the full URL

@@ -155,7 +155,7 @@ func countIn(m map[string]error, keys []string) int {
 }
 
 // enqueueCompanyRatings ставить у чергу оцінку компаній свіжих вакансій
-// (стрічка «Нові» з фільтрами й «Обрані»), яких ще не оцінювали.
+// (стрічка «Нові» з фільтрами й «Буду подаватися»), яких ще не оцінювали.
 // Воркер черги сам збере їх у пакети по COMPANY_BATCH_SIZE.
 func (a *App) enqueueCompanyRatings() int {
 	if a.ai().AIProvider == "" {

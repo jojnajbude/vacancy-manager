@@ -291,13 +291,30 @@ def jsonld_job(page_html: str) -> Optional[dict]:
     return None
 
 
+def _jsonld_texts(v) -> list:
+    """Значення поля JSON-LD як список рядків: буває рядок, список (Djinni:
+    "addressLocality": ["Київ"]) або об'єкт з name."""
+    if v is None:
+        return []
+    if isinstance(v, dict):
+        v = v.get("name")
+    if isinstance(v, (list, tuple)):
+        out = []
+        for x in v:
+            out.extend(_jsonld_texts(x))
+        return out
+    s = str(v).strip()
+    return [s] if s else []
+
+
 def jsonld_fields(job: dict) -> dict:
     out: dict = {}
     org = job.get("hiringOrganization")
     if isinstance(org, dict):
-        out["company"] = (org.get("name") or "").strip()
+        names = _jsonld_texts(org.get("name"))
+        out["company"] = names[0] if names else ""
     elif isinstance(org, str):
-        out["company"] = org.strip()
+        out["company"] = "" if org.strip().lower() == "confidential" else org.strip()
     if str(job.get("jobLocationType", "")).upper() == "TELECOMMUTE":
         out["remote"] = True
     locs = job.get("jobLocation") or []
@@ -307,14 +324,13 @@ def jsonld_fields(job: dict) -> dict:
     for loc in locs:
         addr = (loc or {}).get("address") or {}
         if isinstance(addr, dict):
-            city = (addr.get("addressLocality") or "").strip()
-            c = addr.get("addressCountry")
-            if isinstance(c, dict):
-                c = c.get("name")
-            if city:
-                cities.append(UA_CITIES.get(city.lower(), city))
+            for city in _jsonld_texts(addr.get("addressLocality")):
+                city = UA_CITIES.get(city.lower(), city)
+                if city not in cities:
+                    cities.append(city)
+            c = _jsonld_texts(addr.get("addressCountry"))
             if c and not country:
-                country = str(c).strip()
+                country = c[0]
     if cities:
         out["cities"] = cities
         out["office"] = True

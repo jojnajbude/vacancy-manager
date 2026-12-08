@@ -4,7 +4,7 @@ import { api, SOURCE_LABEL, type Doc, type Vacancy } from '../api'
 import { useStore } from '../store'
 import {
   IBars, IBuilding, ICalendar, ICheck, IChevronLeft, IChevronRight, IExternal, IFile, IFilter, IMonitor, IPin, IPlus,
-  ISparkle, IStar, IX,
+  ISend, ISparkle, IStar, IX,
 } from '../icons'
 import { ago, formatText, levelText, locationText } from '../util'
 import ApplyDialog from '../components/ApplyDialog'
@@ -25,7 +25,7 @@ export default function FeedPage() {
   const [tab, setTab] = useState<Tab>('new')
   const [lists, setLists] = useState<Record<Tab, Vacancy[]>>({ new: [], not_interested: [], saved: [] })
   const [loaded, setLoaded] = useState(false)
-  const [opened, setOpened] = useState<Vacancy | null>(null) // вакансія поза вкладками стрічки (Обрані)
+  const [opened, setOpened] = useState<Vacancy | null>(null) // вакансія поза вкладками стрічки («Буду подаватися»)
   const [shortNav, setShortNav] = useState<Vacancy[] | null>(null)
   const [asked, setAsked] = useState(false) // після «Відгукнутися» питаємо, чи подався
   const [applyFor, setApplyFor] = useState<Vacancy | null>(null)
@@ -59,7 +59,7 @@ export default function FeedPage() {
     if (first) nav(`/feed/${first.id}`, { replace: true })
   }, [loaded, routeId, tab, lists, nav])
 
-  // id немає у стрічці — це «Обрані» з дошки. Показуємо її і сусідів тієї ж стадії.
+  // id немає у стрічці — це «Буду подаватися» з дошки. Показуємо її і сусідів тієї ж стадії.
   useEffect(() => {
     if (!loaded || routeId == null) return
     if (TABS.some((t) => lists[t].some((v) => v.id === routeId))) {
@@ -125,12 +125,12 @@ export default function FeedPage() {
     done()
   }
 
-  // «Обрані»: сподобалась — пізніше адаптуємо CV пачкою й подамось.
+  // «Буду подаватися»: збираюсь податись — CV адаптуються пачкою одним запитом.
   const shortlist = async () => {
     if (!v || v.status === 'shortlist') return
     try {
       await api.patchVacancy(v.id, { status: 'shortlist' })
-      toast('Додано в «Обрані» на дошці')
+      toast('Додано в «Буду подаватися» на дошці')
     } catch (e) {
       toast((e as Error).message, true)
       return
@@ -176,6 +176,9 @@ export default function FeedPage() {
             }}>{l} ({lists[t].length})</button>
           ))}
         </div>
+        <button className="btn sm ghost" title="Таблиця всіх вакансій з парсерів: джерело, дата, зарплата, фільтри" onClick={() => nav('/vacancies')}>
+          <IBars size={15} />Усі вакансії
+        </button>
         <button className="icon-btn" title="Фільтр" onClick={() => setFilterOpen(true)}><IFilter size={18} /></button>
         <div className="grow" />
         <div className="hint"><IFile size={22} />Додай шаблон супровідного листа, щоб легко адаптувати його під різні вакансії</div>
@@ -262,9 +265,11 @@ export default function FeedPage() {
           ) : (
             <button className="btn dark" onClick={respond}>Відгукнутися <IExternal /></button>
           )}
-          <button className="btn light" title="Сподобалась: у колонку «Обрані» на дошці, звідти CV адаптуються пачкою" onClick={shortlist}>
-            <IStar filled />В обрані
-          </button>
+          {v.status !== 'shortlist' && (
+            <button className="btn light" title="Збираюсь податися: у колонку «Буду подаватися» на дошці, звідти CV адаптуються пачкою одним запитом" onClick={shortlist}>
+              <ISend size={16} />Буду подаватися
+            </button>
+          )}
           <button className="btn light" onClick={notInterested}>
             {!browsingShort && activeTab === 'not_interested' ? <>Повернути в нові</> : <><IX />Не цікаво</>}
           </button>

@@ -2,7 +2,7 @@
   "specializations": {
     "frontend_fullstack": {
       "label": "Frontend & Full-stack",
-      "djinni": ["JavaScript", "Fullstack", "Front End"],
+      "djinni": ["JavaScript", "Fullstack", "React.js", "Vue.js"],
       "dou": ["Front End", "Node.js"]
     },
     "node_backend": {
@@ -41,6 +41,6 @@
     "Git", "Jest", "Cypress", "Playwright", "Webpack", "Vite", "Figma", "WebSocket", "Three.js"
   ],
 
-  "djinni_max_detail_pages": 80,
+  "djinni_max_detail_pages": 300,
   "request_delay_seconds": 1.0
 }

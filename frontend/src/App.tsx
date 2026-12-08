@@ -1,13 +1,14 @@
 import { NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { useState, type ReactNode } from 'react'
 import { useStore } from './store'
-import { IBoard, IChevronRight, IFile, IFilter, IRefresh, ISearch, ISliders, ITable } from './icons'
+import { IBars, IBoard, IChevronRight, IFile, IFilter, IRefresh, ISearch, ISliders, ITable } from './icons'
 import BoardPage from './pages/BoardPage'
 import FeedPage from './pages/FeedPage'
 import TablePage from './pages/TablePage'
 import DocumentsPage from './pages/DocumentsPage'
 import ParsersPage from './pages/ParsersPage'
 import SettingsPage from './pages/SettingsPage'
+import AllVacanciesPage from './pages/AllVacanciesPage'
 import FilterPanel from './components/FilterPanel'
 import TailorQueue from './components/TailorQueue'
 
@@ -18,6 +19,7 @@ export default function App() {
       <Routes>
         <Route path="/" element={<Shell search><BoardPage /></Shell>} />
         <Route path="/table" element={<Shell search><TablePage /></Shell>} />
+        <Route path="/vacancies" element={<Shell><AllVacanciesPage /></Shell>} />
         <Route path="/documents" element={<Shell><DocumentsPage /></Shell>} />
         <Route path="/parsers" element={<Shell><ParsersPage /></Shell>} />
         <Route path="/settings" element={<Shell><SettingsPage /></Shell>} />
@@ -52,6 +54,7 @@ function Shell({ children, search }: { children: ReactNode; search?: boolean }) 
         <nav className="nav">
           <NavLink to="/" end><IBoard size={15} />Дошка</NavLink>
           <NavLink to="/table"><ITable size={15} />Таблиця</NavLink>
+          <NavLink to="/vacancies"><IBars size={15} />Усі вакансії</NavLink>
           <NavLink to="/documents"><IFile size={15} />Мої CV</NavLink>
           <NavLink to="/parsers"><IRefresh size={15} />Парсери</NavLink>
           <NavLink to="/settings"><ISliders size={15} />Налаштування</NavLink>

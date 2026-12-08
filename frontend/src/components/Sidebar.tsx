@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api, type Task } from '../api'
 import { useStore } from '../store'
-import { IBriefcase, IClipboard, IMic, IPencil, IPhone, IPlus, IStar, IX } from '../icons'
+import { IBriefcase, IClipboard, IMic, IPencil, IPhone, IPlus, ISend, IX } from '../icons'
 import AddVacancyDialog from './AddVacancyDialog'
 import { localDate } from '../util'
 
@@ -49,7 +49,7 @@ export default function Sidebar({ onOpenVacancy }: { onOpenVacancy: (id: number)
 
       <div className="side-h">Загальний прогрес</div>
       <div className="progress">
-        <div className="li"><IStar size={15} />Обрані<b>{s.shortlist ?? 0}</b></div>
+        <div className="li"><ISend size={15} />Буду подаватися<b>{s.shortlist ?? 0}</b></div>
         <div className="li"><IClipboard size={15} />Відгуки<b>{s.applied ?? 0}</b></div>
         <div className="li"><IPhone size={15} />Фолоу-апи<b>{s.followup ?? 0}</b></div>
         <div className="li"><IPencil size={15} />Тестові<b>{s.test ?? 0}</b></div>

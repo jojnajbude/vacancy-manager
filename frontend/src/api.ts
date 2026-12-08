@@ -33,6 +33,9 @@ export interface Vacancy {
   resume_title: string
   cover_letter_title: string
   contacts_count: number
+  has_tailored_cv: boolean
+  matches?: boolean // лише в api.allVacancies: проходить фільтр стрічки
+  company_score?: number | null // лише в api.allVacancies
 }
 
 export interface Contact {
@@ -182,6 +185,7 @@ async function request<T>(method: string, url: string, body?: unknown): Promise<
 export const api = {
   feed: (tab: 'new' | 'not_interested' | 'saved') =>
     request<Vacancy[]>('GET', `/api/vacancies?view=feed&tab=${tab}&full=1`),
+  allVacancies: () => request<Vacancy[]>('GET', '/api/vacancies?view=all'),
   board: (q = '') => request<Vacancy[]>('GET', `/api/vacancies?view=board&q=${encodeURIComponent(q)}`),
   vacancy: (id: number) => request<VacancyDetail>('GET', `/api/vacancies/${id}`),
   createVacancy: (v: VacancyPatch & { title: string }) => request<Vacancy>('POST', '/api/vacancies', v),
@@ -265,10 +269,16 @@ export const settingsApi = {
   resetPrompt: (key: string) => request<PromptInfo>('DELETE', `/api/prompts/${key}`),
 }
 
+export const cvApi = {
+  profile: () => request<{ profile: unknown | null }>('GET', '/api/cv/profile'),
+  save: (profile: unknown, content: string) => request<{ ok: boolean; document_id: number }>('PUT', '/api/cv/profile', { profile, content }),
+  extract: () => request<{ profile: unknown; model: string }>('POST', '/api/cv/profile/extract'),
+}
+
 // ---------- Довідники для UI ----------
 
 export const BOARD_COLUMNS: { status: Status; label: string; icon: string; empty?: string }[] = [
-  { status: 'shortlist', label: 'Обрані', icon: '★', empty: 'Сподобалась вакансія?\nДодай її в обрані зі стрічки' },
+  { status: 'shortlist', label: 'Буду подаватися', icon: '➤', empty: 'Збираєшся податися?\nПозначай у стрічці «Буду подаватися»' },
   { status: 'applied', label: 'Відгуки', icon: '📋' },
   { status: 'followup', label: 'Фолоу-апи', icon: '📞' },
   { status: 'test', label: 'Тестові', icon: '📝', empty: 'Тестове надіслано?\nВітаємо, тягни сюди!' },
@@ -281,7 +291,7 @@ export const BOARD_COLUMNS: { status: Status; label: string; icon: string; empty
 export const STATUS_LABEL: Record<Status, string> = {
   new: 'Нова',
   not_interested: 'Нецікаво',
-  shortlist: 'Обрана',
+  shortlist: 'Буду подаватися',
   applied: 'Відгук',
   followup: 'Фолоу-ап',
   test: 'Тестове',

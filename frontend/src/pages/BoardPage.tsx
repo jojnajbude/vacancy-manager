@@ -2,13 +2,13 @@ import { useEffect, useRef, useState, type DragEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { api, BOARD_COLUMNS, type Status, type Vacancy } from '../api'
 import { useStore } from '../store'
-import { IArchive, IBriefcase, IClipboard, IFile, IMic, IPencil, IPhone, ISparkle, IStar, IUser, IWeb, IXCircle } from '../icons'
+import { IArchive, IBriefcase, IClipboard, IFile, IMic, IPencil, IPhone, ISend, ISparkle, IUser, IWeb, IXCircle } from '../icons'
 import { ddmm } from '../util'
 import Sidebar from '../components/Sidebar'
 import VacancyDrawer from '../components/VacancyDrawer'
 
 const COL_ICON: Record<string, JSX.Element> = {
-  shortlist: <IStar size={14} />,
+  shortlist: <ISend size={14} />,
   applied: <IClipboard size={14} />, followup: <IPhone size={14} />, test: <IPencil size={14} />, interview: <IMic size={14} />,
   rejected: <IXCircle size={14} />, offer: <IBriefcase size={14} />, archive: <IArchive size={14} />,
 }
@@ -25,13 +25,14 @@ export default function BoardPage() {
   const dragged = useRef(false)
 
   // Стан адаптації картки: активна задача або остання завершена за добу.
-  const tailorState = (id: number) => {
-    const active = jobFor(id)
-    if (active) return active.job.status === 'running' ? 'пише…' : `у черзі ${active.place}`
-    const last = jobs.filter((j) => j.kind === 'tailor' && j.vacancy_id === id).sort((a, b) => b.id - a.id)[0]
-    if (last?.status === 'done') return 'CV готове'
-    if (last?.status === 'error') return 'помилка'
-    return ''
+  // Стан адаптації картки: задача в черзі, готове CV (документ уже є — назавжди, а не лише добу) або помилка.
+  const tailorState = (v: Vacancy): { text: string; cls: string } | null => {
+    const active = jobFor(v.id)
+    if (active) return { text: active.job.status === 'running' ? 'пише…' : `у черзі ${active.place}`, cls: 'busy' }
+    if (v.has_tailored_cv) return { text: '✓ CV готове', cls: 'ready' }
+    const last = jobs.filter((j) => j.kind === 'tailor' && j.vacancy_id === v.id).sort((a, b) => b.id - a.id)[0]
+    if (last?.status === 'error') return { text: 'помилка', cls: 'err' }
+    return null
   }
   const togglePick = (id: number) => setPicked((s) => {
     const n = new Set(s)
@@ -69,6 +70,8 @@ export default function BoardPage() {
           const list = items.filter((v) => v.status === col.status)
           const isShort = col.status === 'shortlist'
           const pickedHere = isShort ? list.filter((v) => picked.has(v.id)).map((v) => v.id) : []
+          // «Усі» вибирає лише ті, де CV ще немає і задача не в черзі — щоб не витрачати запити двічі.
+          const needCV = isShort ? list.filter((v) => !v.has_tailored_cv && !jobFor(v.id)) : []
           return (
             <section key={col.status} className={`col ${overCol === col.status ? 'over' : ''}`}
               onDragOver={(e) => { e.preventDefault(); setOverCol(col.status) }}
@@ -78,9 +81,9 @@ export default function BoardPage() {
               {isShort && list.length > 0 && (
                 <div className="pick-bar">
                   <label className="pick-all">
-                    <input type="checkbox" checked={pickedHere.length === list.length}
-                      onChange={(e) => setPicked(e.target.checked ? new Set(list.map((v) => v.id)) : new Set())} />
-                    Усі
+                    <input type="checkbox" checked={needCV.length > 0 && needCV.every((v) => picked.has(v.id))}
+                      onChange={(e) => setPicked(e.target.checked ? new Set(needCV.map((v) => v.id)) : new Set())} />
+                    Усі без CV
                   </label>
                   <button className="btn sm dark" disabled={!pickedHere.length || !meta?.ai_enabled}
                     title={`Агент напише CV і листи для вибраних вакансій одним запитом (до ${meta?.tailor_batch ?? 15} за раз)`}
@@ -94,12 +97,12 @@ export default function BoardPage() {
                   <div className="empty-col"><IWeb size={38} /><div>{col.empty}</div></div>
                 )}
                 {list.map((v) => (
-                  <article key={v.id} className={`card ${dragId === v.id ? 'dragging' : ''} ${isShort && picked.has(v.id) ? 'picked' : ''}`} draggable
+                  <article key={v.id} className={`card ${dragId === v.id ? 'dragging' : ''} ${isShort && picked.has(v.id) ? 'picked' : ''} ${isShort && v.has_tailored_cv ? 'has-cv' : ''}`} draggable
                     onDragStart={(e) => { dragged.current = true; e.dataTransfer.setData('text/plain', String(v.id)); setDragId(v.id) }}
                     onDragEnd={() => { setDragId(null); setTimeout(() => { dragged.current = false }, 0) }}
                     onClick={() => {
                       if (dragged.current) return
-                      // «Обрані» відкриваються у стрічці; решта стадій — у картці деталей.
+                      // «Буду подаватися» відкриваються у стрічці; решта стадій — у картці деталей.
                       if (v.status === 'shortlist') nav(`/feed/${v.id}`)
                       else setOpenId(v.id)
                     }}>
@@ -112,7 +115,10 @@ export default function BoardPage() {
                     {isShort && (
                       <div className="pick-row" onClick={(e) => e.stopPropagation()}>
                         <label><input type="checkbox" checked={picked.has(v.id)} onChange={() => togglePick(v.id)} />на адаптацію</label>
-                        {tailorState(v.id) && <span className={`pill ${tailorState(v.id) === 'помилка' ? 'err' : ''}`}>{tailorState(v.id)}</span>}
+                        {(() => {
+                          const st = tailorState(v)
+                          return st && <span className={`pill ${st.cls}`} title={st.cls === 'ready' ? 'Агент уже написав CV і лист — адаптувати ще раз не треба' : undefined}>{st.text}</span>
+                        })()}
                       </div>
                     )}
                     {(v.resume_title || v.cover_letter_title || v.contacts_count > 0) && (

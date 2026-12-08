@@ -33,8 +33,17 @@ def fetch(filters: dict, config: dict, known_ids: set) -> List[Dict]:
                 failed_feeds += 1
                 continue
             ok_feeds += 1
-            log(f"[djinni] {kw}: {len(items)}")
-            for it in items:
+            # Невідоме ключове слово Djinni мовчки ігнорує й віддає останні вакансії
+            # всіх категорій (маркетинг, саппорт…). Лишаємо лише ті, де категорія —
+            # саме це ключове слово.
+            own = [it for it in items if kw.lower() in (c.lower() for c in it["categories"])]
+            if items and not own:
+                log(f"[djinni] {kw}: Djinni не знає такого ключового слова — пропускаю (виправ parsers/config.json)")
+            elif len(own) < len(items):
+                log(f"[djinni] {kw}: {len(own)} (відкинуто {len(items) - len(own)} з інших категорій)")
+            else:
+                log(f"[djinni] {kw}: {len(own)}")
+            for it in own:
                 m = re.search(r"/jobs/(\d+)", it["link"])
                 if not m or m.group(1) in seen:
                     continue
@@ -77,7 +86,11 @@ def fetch(filters: dict, config: dict, known_ids: set) -> List[Dict]:
         except Exception as e:
             log(f"[djinni] {v['url']}: {e}")
             continue
-        enrich_from_page(v, page)
+        # Одна дивна сторінка не має зірвати все джерело: лишаємо дані з RSS.
+        try:
+            enrich_from_page(v, page)
+        except Exception as e:
+            log(f"[djinni] {v['url']}: не вдалося розібрати сторінку: {e}")
         time.sleep(delay)
     log(f"[djinni] detail pages: {fetched}")
     return list(seen.values())
