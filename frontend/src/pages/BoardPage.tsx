@@ -1,5 +1,5 @@
-import { useEffect, useState, type DragEvent } from 'react'
-import { useLocation } from 'react-router-dom'
+import { useEffect, useRef, useState, type DragEvent } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { api, BOARD_COLUMNS, type Status, type Vacancy } from '../api'
 import { useStore } from '../store'
 import { IArchive, IBriefcase, IClipboard, IFile, IMic, IPencil, IPhone, ISparkle, IStar, IUser, IWeb, IXCircle } from '../icons'
@@ -14,6 +14,7 @@ const COL_ICON: Record<string, JSX.Element> = {
 }
 
 export default function BoardPage() {
+  const nav = useNavigate()
   const { version, refresh, toast, jobs, jobFor, enqueueTailorBatch, meta } = useStore()
   const q = new URLSearchParams(useLocation().search).get('q') ?? ''
   const [items, setItems] = useState<Vacancy[]>([])
@@ -21,6 +22,7 @@ export default function BoardPage() {
   const [dragId, setDragId] = useState<number | null>(null)
   const [overCol, setOverCol] = useState<Status | null>(null)
   const [picked, setPicked] = useState<Set<number>>(new Set())
+  const dragged = useRef(false)
 
   // Стан адаптації картки: активна задача або остання завершена за добу.
   const tailorState = (id: number) => {
@@ -93,9 +95,14 @@ export default function BoardPage() {
                 )}
                 {list.map((v) => (
                   <article key={v.id} className={`card ${dragId === v.id ? 'dragging' : ''} ${isShort && picked.has(v.id) ? 'picked' : ''}`} draggable
-                    onDragStart={(e) => { e.dataTransfer.setData('text/plain', String(v.id)); setDragId(v.id) }}
-                    onDragEnd={() => setDragId(null)}
-                    onClick={() => setOpenId(v.id)}>
+                    onDragStart={(e) => { dragged.current = true; e.dataTransfer.setData('text/plain', String(v.id)); setDragId(v.id) }}
+                    onDragEnd={() => { setDragId(null); setTimeout(() => { dragged.current = false }, 0) }}
+                    onClick={() => {
+                      if (dragged.current) return
+                      // «Обрані» відкриваються у стрічці; решта стадій — у картці деталей.
+                      if (v.status === 'shortlist') nav(`/feed/${v.id}`)
+                      else setOpenId(v.id)
+                    }}>
                     {v.manual && <div className="manual">Ти додав цю вакансію</div>}
                     <div className="top">
                       <div className="company">{v.company || '—'}</div>

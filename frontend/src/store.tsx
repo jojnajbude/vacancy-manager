@@ -4,6 +4,7 @@ import { api, type Filters, type Meta, type Stats, type TailorJob } from './api'
 interface Store {
   stats: Stats | null
   meta: Meta | null
+  reloadMeta: () => void
   filters: Filters | null
   setFilters: (f: Filters) => void
   refresh: () => void
@@ -29,6 +30,7 @@ export const useStore = () => useContext(Ctx)
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [stats, setStats] = useState<Stats | null>(null)
   const [meta, setMeta] = useState<Meta | null>(null)
+  const reloadMeta = useCallback(() => { api.meta().then(setMeta).catch(() => {}) }, [])
   const [filters, setFilters] = useState<Filters | null>(null)
   const [version, setVersion] = useState(0)
   const [filterOpen, setFilterOpen] = useState(false)
@@ -137,7 +139,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [jobs, toast, reloadJobs])
 
   useEffect(() => {
-    api.meta().then(setMeta).catch(() => {})
+    reloadMeta()
     api.filters().then(setFilters).catch(() => {})
   }, [])
 
@@ -153,7 +155,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   return (
     <Ctx.Provider value={{
-      stats, meta, filters, setFilters, refresh, version, filterOpen, setFilterOpen, toast,
+      stats, meta, reloadMeta, filters, setFilters, refresh, version, filterOpen, setFilterOpen, toast,
       jobs, enqueueTailor, enqueueTailorBatch, reloadJobs, jobFor, enqueueCompanyRating, companyJobFor,
     }}>
       {children}

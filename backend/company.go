@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"log"
 	"net/http"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
@@ -122,17 +121,6 @@ func (a *App) fetchCompany(ctx context.Context, key string) (*companyData, error
 	return &d, nil
 }
 
-const defaultCompanyInstructions = `You assess a company as an employer for a software engineer, based only on its DOU.ua page and employee reviews.
-Weigh recent reviews more, look for recurring themes, be sceptical of bursts of short glowing reviews, never invent facts.
-Few reviews means low confidence and a score near 5-6. Write summary, pros, cons and red flags in Ukrainian.`
-
-func (a *App) companyInstructions() string {
-	if b, err := os.ReadFile(filepath.Join(a.cfg.PromptsDir, "company.md")); err == nil && strings.TrimSpace(string(b)) != "" {
-		return string(b)
-	}
-	return defaultCompanyInstructions
-}
-
 type rawVerdict struct {
 	Key   string   `json:"key"`
 	Score *float64 `json:"score"`
@@ -200,7 +188,7 @@ func (a *App) handleRateCompany(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if a.cfg.AIProvider == "" {
+	if a.ai().AIProvider == "" {
 		writeJSONStatus(w, http.StatusPreconditionFailed, map[string]string{"error": "Агент вимкнений: додай GEMINI_API_KEY у файл .env і перезапусти бекенд"})
 		return
 	}

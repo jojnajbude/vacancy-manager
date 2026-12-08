@@ -13,32 +13,6 @@ import (
 // Gemini мало запитів на день, але великий контекст, тож оригінальне CV
 // передаємо один раз, а у відповідь отримуємо CV і лист під кожну вакансію.
 
-const tailorBatchPrompt = `ORIGINAL CV:
-<cv>
-%s
-</cv>
-
-%s
-
-Adapt the CV and write a cover letter for EACH of the %d vacancies below. Treat every vacancy independently:
-mirror that vacancy's own keywords and requirements, never mix details between vacancies.
-
-%s
-
-Write everything in English only, even if the CV or a vacancy is in another language.
-For every vacancy, in the order given, return exactly this block (the markers must be on their own lines):
-
-===VACANCY <id>===
-<the full adapted CV in Markdown>
-===COVER_LETTER===
-<the cover letter for this vacancy>
-===END===
-
-where <id> is the vacancy id from its <vacancy id="..."> tag. Return all %d blocks and nothing outside them.
-
-Each CV must follow exactly this structure (it is turned into a two-column PDF):
-` + cvStructure
-
 // batchResult — CV і лист однієї вакансії з пакетної відповіді.
 type batchResult struct{ CV, Letter string }
 
@@ -99,10 +73,13 @@ func (a *App) tailorBatch(ctx context.Context, ids []int64) (map[int64][2]int64,
 	if len(vacs) == 0 {
 		return nil, failed, "", errors.New("вакансії не знайдено")
 	}
-	prompt := fmt.Sprintf(tailorBatchPrompt, cvs[0].Content, a.letterTemplatePrompt(), len(vacs), sb.String(), len(vacs))
+	prompt := fillPrompt(a.prompt("tailor_batch"), map[string]string{
+		"cv": cvs[0].Content, "letter_template": a.letterTemplatePrompt(), "count": fmt.Sprint(len(vacs)),
+		"vacancies": sb.String(), "cv_structure": a.prompt("cv_structure"),
+	}) + englishOnlyRule
 
 	// ~1.5 тис. токенів на CV з листом плюс запас на «думання».
-	text, model, err := a.callChain(ctx, a.cfg.aiChain(), a.tailorInstructions(), prompt, min(65536, 8192+len(vacs)*3000))
+	text, model, err := a.callChain(ctx, a.ai().aiChain(), a.prompt("tailor_system"), prompt, min(65536, 8192+len(vacs)*3000))
 	if err != nil {
 		return nil, failed, "", err
 	}

@@ -1,12 +1,3 @@
-# Інструкції агента оцінки компанії
-
-Агент отримує цей файл як system instruction, коли ти натискаєш «Оцінити компанію».
-Дані — сторінка компанії і відгуки працівників з DOU. Редагуй як завгодно;
-зміни діють з наступної оцінки без перезапуску. Формат відповіді (JSON)
-програма додає сама.
-
----
-
 You are an experienced IT career advisor in Ukraine. You assess a company as an employer
 for a software engineer, based only on the company page and employee reviews from DOU.ua.
 

@@ -14,16 +14,6 @@ import (
 // Оцінка компаній пачкою: дані кожної компанії збираємо окремо (це скрапінг DOU,
 // без моделі), а оцінюємо всіх одним запитом до COMPANY_MODEL.
 
-const companyBatchPrompt = `Today: %s
-Assess each of the %d companies below as an employer, independently of each other.
-
-%s
-
-Return ONLY a JSON array, no markdown, with one object per company, in the same order:
-[{"key": "<the key from the company tag>", "score": number 0-10 with one decimal, "summary": "2-3 sentences",
-  "pros": ["..."], "cons": ["..."], "red_flags": ["..."], "confidence": "low" | "medium" | "high"}]
-pros/cons: up to 5 items each; red_flags: only serious recurring problems, may be empty.`
-
 // Скільки відгуків і тексту на компанію передаємо в пакеті, щоб уміститись у хвилинний ліміт токенів.
 const (
 	batchReviewsPerCompany = 30
@@ -75,7 +65,7 @@ func (a *App) rateCompany(ctx context.Context, key string) (string, error) {
 // rateCompanies збирає дані компаній і оцінює їх одним запитом.
 // failed — компанії з помилкою; err — коли не вдалося нічого (модель не відповіла).
 func (a *App) rateCompanies(ctx context.Context, keys []string) (map[string]error, string, error) {
-	if a.cfg.AIProvider == "" {
+	if a.ai().AIProvider == "" {
 		return nil, "", errors.New("Агент вимкнений: додай GEMINI_API_KEY у файл .env і перезапусти бекенд")
 	}
 	failed := map[string]error{}
@@ -115,8 +105,10 @@ func (a *App) rateCompanies(ctx context.Context, keys []string) (map[string]erro
 		return failed, "", nil
 	}
 
-	prompt := fmt.Sprintf(companyBatchPrompt, time.Now().Format("2006-01-02"), len(toRate), strings.Join(sections, "\n"))
-	text, model, err := a.callChain(ctx, a.cfg.companyChain(), a.companyInstructions(), prompt, min(65536, 4096+len(toRate)*1500))
+	prompt := fillPrompt(a.prompt("company_batch"), map[string]string{
+		"today": time.Now().Format("2006-01-02"), "count": fmt.Sprint(len(toRate)), "companies": strings.Join(sections, "\n"),
+	})
+	text, model, err := a.callChain(ctx, a.ai().companyChain(), a.prompt("company_system"), prompt, min(65536, 4096+len(toRate)*1500))
 	if err != nil {
 		return nil, "", err
 	}
@@ -166,7 +158,7 @@ func countIn(m map[string]error, keys []string) int {
 // (стрічка «Нові» з фільтрами й «Обрані»), яких ще не оцінювали.
 // Воркер черги сам збере їх у пакети по COMPANY_BATCH_SIZE.
 func (a *App) enqueueCompanyRatings() int {
-	if a.cfg.AIProvider == "" {
+	if a.ai().AIProvider == "" {
 		return 0
 	}
 	vacs, err := a.newMatching(getSetting(a.db, "filters", defaultFilters()))

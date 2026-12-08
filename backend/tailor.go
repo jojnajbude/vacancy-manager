@@ -9,8 +9,6 @@ import (
 	"io"
 	"log"
 	"net/http"
-	"os"
-	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
@@ -19,82 +17,6 @@ import (
 // Агент адаптації: бере оригінальне CV і опис вакансії, повертає
 // резюме під вакансію (щоб пройти первинну фільтрацію) і супровідний лист.
 // Працює, якщо в .env задано GEMINI_API_KEY або ANTHROPIC_API_KEY (див. AI_PROVIDER).
-
-// Інструкції агента («скіл») лежать у prompts/tailor.md і читаються при кожному
-// запиті, тож їх можна редагувати без перезапуску. Якщо файлу немає, діє цей запасний текст.
-const defaultTailorInstructions = `You are an expert tech recruiter and resume writer for the Ukrainian IT market.
-You adapt a candidate's original CV to a specific vacancy so it passes ATS and recruiter screening.
-Rules:
-- Never invent experience, employers, dates, degrees or skills the candidate does not have.
-- Reorder, rephrase and emphasise what is relevant; mirror the vacancy's keywords where they are true for the candidate.
-- Write the CV and the cover letter in English only, whatever the language of the original CV or the vacancy.
-- Output Markdown only.
-- The cover letter is 120-180 words.`
-
-// Формат відповіді фіксований у коді: від нього залежить, як відповідь ділиться на CV і лист.
-const tailorUserPrompt = `ORIGINAL CV:
-<cv>
-%s
-</cv>
-
-VACANCY: %s at %s
-<vacancy>
-%s
-</vacancy>
-
-%s
-
-Write both sections in English only, even if the CV or the vacancy is in another language.
-Return exactly two sections separated by a line containing only "===COVER_LETTER===":
-1. The full adapted CV in Markdown, in exactly this structure (it is turned into a two-column PDF):
-` + cvStructure + `
-2. A cover letter for this vacancy.`
-
-// cvStructure — обов'язкова структура CV: з неї фронтенд верстає PDF у дві колонки.
-const cvStructure = `
-# Full Name
-Target job title for this vacancy
-City, Country | +phone | email | [LinkedIn](https://full-url) | [GitHub](https://full-url)
-
-## Summary
-3-4 sentences.
-
-## Experience
-### Job Title — Company
-*City, Country | MM/YYYY – MM/YYYY or Present*
-- achievement or responsibility
-- ...
-
-## Projects
-(only if the original CV has projects; same format as Experience)
-
-## Skills
-- **Group:** skill, skill, skill
-
-## Education
-### Degree — Institution
-*City | YYYY – YYYY*
-
-## Certifications
-(only if present in the original CV)
-
-## Languages
-- **Language:** level
-
-Rules for the structure: use these English headings exactly; omit a section only if the original CV has nothing for it;
-put every contact from the original CV on the contact line; write every link as a Markdown link with the full URL
-(https://...), never as a bare word like "LinkedIn"; no horizontal rules, no photos, no tables.`
-
-func (a *App) tailorInstructions() string {
-	b, err := os.ReadFile(filepath.Join(a.cfg.PromptsDir, "tailor.md"))
-	if err != nil || strings.TrimSpace(string(b)) == "" {
-		if err != nil && !os.IsNotExist(err) {
-			log.Printf("tailor: не вдалося прочитати prompts/tailor.md: %v", err)
-		}
-		return defaultTailorInstructions
-	}
-	return string(b)
-}
 
 var tagRe = regexp.MustCompile(`<[^>]+>`)
 
@@ -107,7 +29,7 @@ func stripHTML(s string) string {
 
 // tailorPrecheck — чи можна взагалі адаптувати: агент увімкнений і є оригінальне CV з текстом.
 func (a *App) tailorPrecheck() string {
-	if a.cfg.AIProvider == "" {
+	if a.ai().AIProvider == "" {
 		return "Агент вимкнений: додай GEMINI_API_KEY у файл .env і перезапусти бекенд"
 	}
 	cvs, err := a.listDocuments(`kind = 'cv' AND original = 1`)
@@ -131,9 +53,12 @@ func (a *App) tailorVacancy(ctx context.Context, id int64) (cvID, letterID int64
 	if err != nil {
 		return 0, 0, "", err
 	}
-	prompt := fmt.Sprintf(tailorUserPrompt, cvs[0].Content, v.Title, v.Company, stripHTML(v.Description), a.letterTemplatePrompt())
+	prompt := fillPrompt(a.prompt("tailor_task"), map[string]string{
+		"cv": cvs[0].Content, "title": v.Title, "company": v.Company, "vacancy": stripHTML(v.Description),
+		"letter_template": a.letterTemplatePrompt(), "cv_structure": a.prompt("cv_structure"),
+	}) + englishOnlyRule
 
-	text, model, err := a.callAI(ctx, a.tailorInstructions(), prompt)
+	text, model, err := a.callAI(ctx, a.prompt("tailor_system"), prompt)
 	if err != nil {
 		return 0, 0, "", err
 	}
@@ -147,7 +72,7 @@ func (a *App) tailorVacancy(ctx context.Context, id int64) (cvID, letterID int64
 // saveTailored зберігає CV і лист вакансії як документи.
 func (a *App) saveTailored(v *Vacancy, cvText, letter, model string) (cvID, letterID int64, err error) {
 	label := strings.TrimSpace(v.Company + " — " + v.Title)
-	if model != a.cfg.aiModel() {
+	if model != a.ai().aiModel() {
 		label += " (" + model + ")" // написала запасна модель
 	}
 	res, err := a.db.Exec(`INSERT INTO documents(kind, title, content, vacancy_id) VALUES('cv', ?, ?, ?)`, "CV: "+label, cvText, v.ID)
@@ -172,11 +97,11 @@ func (a *App) letterTemplatePrompt() string {
 	return ""
 }
 
-// callAI іде ланцюжком a.cfg.aiChain(): основна модель, далі запасні
+// callAI іде ланцюжком a.ai().aiChain(): основна модель, далі запасні
 // (інші моделі Gemini, Claude), доки якась не відповість.
 // Повертає текст і назву моделі, що відповіла.
 func (a *App) callAI(ctx context.Context, system, user string) (string, string, error) {
-	return a.callChain(ctx, a.cfg.aiChain(), system, user, 16384)
+	return a.callChain(ctx, a.ai().aiChain(), system, user, 16384)
 }
 
 // callChain — те саме для довільного ланцюжка моделей і ліміту вихідних токенів.
@@ -235,7 +160,7 @@ func (a *App) callGemini(ctx context.Context, model, system, user string, last b
 		if err != nil {
 			return "", err
 		}
-		req.Header.Set("x-goog-api-key", a.cfg.GeminiKey)
+		req.Header.Set("x-goog-api-key", a.ai().GeminiKey)
 		req.Header.Set("content-type", "application/json")
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
@@ -319,7 +244,7 @@ func (a *App) callClaude(ctx context.Context, system, user string, maxTokens int
 		maxTokens = 32000
 	}
 	body, _ := json.Marshal(map[string]any{
-		"model":      a.cfg.AnthropicModel,
+		"model":      a.ai().AnthropicModel,
 		"max_tokens": maxTokens,
 		"system":     system,
 		"messages":   []map[string]string{{"role": "user", "content": user}},
@@ -328,7 +253,7 @@ func (a *App) callClaude(ctx context.Context, system, user string, maxTokens int
 	if err != nil {
 		return "", err
 	}
-	req.Header.Set("x-api-key", a.cfg.AnthropicKey)
+	req.Header.Set("x-api-key", a.ai().AnthropicKey)
 	req.Header.Set("anthropic-version", "2023-06-01")
 	req.Header.Set("content-type", "application/json")
 	resp, err := http.DefaultClient.Do(req)

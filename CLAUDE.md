@@ -2,4 +2,6 @@
 - Parsers read only specializations and levels from the filter; the backend applies the other filters.
 - A re-found vacancy updates only its description; keep its stage, notes and linked documents unchanged.
 - The packages in parsers/requirements.txt are optional; the parsers run on the Python standard library.
-- Every generated CV and cover letter must be in English only. The rule lives in `prompts/tailor.md` and is also enforced in the fixed request text in `backend/tailor.go`.
+- Every generated CV and cover letter must be in English only. The rule lives in the editable prompts (`prompts/tailor.md` and the task prompts) and is also enforced by `englishOnlyRule` in `backend/prompts.go`, which code appends to every tailoring request.
+- API keys and AI model names live in the database (settings key `ai`), edited on the admin «Налаштування» page; `.env` is read for them only once, on first start. Never return a full key from the API.
+- All prompts are files in `prompts/` with defaults in `backend/prompts.go`; add any new prompt to `promptDefs` so it shows up in the admin.

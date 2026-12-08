@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useParams } from 'react-router-dom'
 import { api, SOURCE_LABEL, type Doc, type Vacancy } from '../api'
 import { useStore } from '../store'
 import {
@@ -15,13 +15,18 @@ import CompanyCard from '../components/CompanyCard'
 
 type Tab = 'new' | 'not_interested' | 'saved'
 
+const TABS: Tab[] = ['new', 'not_interested', 'saved']
+
 export default function FeedPage() {
+  const { id: idParam } = useParams()
+  const routeId = idParam && /^\d+$/.test(idParam) ? Number(idParam) : null
   const nav = useNavigate()
   const { refresh, toast, meta, filters, setFilterOpen, version, enqueueTailor, jobFor } = useStore()
   const [tab, setTab] = useState<Tab>('new')
   const [lists, setLists] = useState<Record<Tab, Vacancy[]>>({ new: [], not_interested: [], saved: [] })
   const [loaded, setLoaded] = useState(false)
-  const [idx, setIdx] = useState(0)
+  const [opened, setOpened] = useState<Vacancy | null>(null) // вакансія поза вкладками стрічки (Обрані)
+  const [shortNav, setShortNav] = useState<Vacancy[] | null>(null)
   const [asked, setAsked] = useState(false) // після «Відгукнутися» питаємо, чи подався
   const [applyFor, setApplyFor] = useState<Vacancy | null>(null)
   const [docs, setDocs] = useState<Doc[]>([])
@@ -34,8 +39,55 @@ export default function FeedPage() {
 
   useEffect(() => { load().catch((e) => toast(e.message, true)) }, [load, toast, version])
 
-  const list = lists[tab]
-  const v: Vacancy | undefined = list[Math.min(idx, list.length - 1)]
+  // Вкладка, якій належить вакансія з адреси. Поточна вкладка має пріоритет,
+  // бо збережена вакансія є і в «Нових», і в «Збережених».
+  const activeTab: Tab = routeId != null && lists[tab].some((v) => v.id === routeId)
+    ? tab
+    : (TABS.find((t) => routeId != null && lists[t].some((v) => v.id === routeId)) ?? tab)
+  const inFeed = routeId != null && TABS.some((t) => lists[t].some((v) => v.id === routeId))
+  const shortItem = !inFeed ? shortNav?.find((s) => s.id === routeId) : undefined
+  const browsingShort = !inFeed && ((opened?.id === routeId && opened.status === 'shortlist') || shortItem?.status === 'shortlist')
+  const list = browsingShort ? (shortNav?.length ? shortNav : opened ? [opened] : []) : lists[activeTab]
+  const idx = routeId == null ? -1 : list.findIndex((v) => v.id === routeId)
+  const raw = idx >= 0 ? list[idx] : undefined
+  const v: Vacancy | undefined = raw && opened?.id === raw.id ? { ...raw, ...opened } : raw
+
+  // /feed без id відкриває першу вакансію поточної вкладки: /feed/123
+  useEffect(() => {
+    if (!loaded || routeId != null) return
+    const first = lists[tab][0]
+    if (first) nav(`/feed/${first.id}`, { replace: true })
+  }, [loaded, routeId, tab, lists, nav])
+
+  // id немає у стрічці — це «Обрані» з дошки. Показуємо її і сусідів тієї ж стадії.
+  useEffect(() => {
+    if (!loaded || routeId == null) return
+    if (TABS.some((t) => lists[t].some((v) => v.id === routeId))) {
+      setOpened(null)
+      setShortNav(null)
+      return
+    }
+    let cancel = false
+    api.vacancy(routeId).then(async (d) => {
+      if (cancel) return
+      if (d.status !== 'shortlist') {
+        const fallback = lists.new[0] ?? lists.saved[0] ?? lists.not_interested[0]
+        nav(fallback ? `/feed/${fallback.id}` : '/feed', { replace: true })
+        return
+      }
+      setOpened(d)
+      const board = await api.board()
+      if (cancel) return
+      const shorts = board.filter((s) => s.status === 'shortlist').map((s) => (s.id === d.id ? { ...s, ...d } : s))
+      setShortNav(shorts.length ? shorts : [d])
+    }).catch((e) => {
+      if (cancel) return
+      toast((e as Error).message, true)
+      const fallback = lists.new[0] ?? lists.saved[0] ?? lists.not_interested[0]
+      nav(fallback ? `/feed/${fallback.id}` : '/feed', { replace: true })
+    })
+    return () => { cancel = true }
+  }, [loaded, routeId, lists, nav, toast])
 
   useEffect(() => { setAsked(false); window.scrollTo(0, 0) }, [v?.id])
   useEffect(() => {
@@ -43,7 +95,10 @@ export default function FeedPage() {
     if (v) api.vacancy(v.id).then((d) => setDocs(d.documents)).catch(() => {})
   }, [v?.id, version]) // id, не весь об'єкт; version — щоб підтягнути щойно готове CV
 
-  const go = useCallback((d: number) => setIdx((i) => Math.max(0, Math.min(list.length - 1, i + d))), [list.length])
+  const go = useCallback((d: number) => {
+    const next = list[idx + d]
+    if (next) nav(`/feed/${next.id}`)
+  }, [list, idx, nav])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -56,32 +111,38 @@ export default function FeedPage() {
   }, [go, applyFor])
 
   const done = async () => {
-    // Вакансія пішла зі стрічки: лишаємось на тій самій позиції, там уже наступна
+    // Вакансія пішла з поточного списку — відкриваємо сусідню, її id лишається в адресі.
+    const next = list[idx + 1] ?? list[idx - 1]
     await load()
     refresh()
+    if (next && next.id !== v?.id) nav(`/feed/${next.id}`, { replace: true })
+    else nav('/feed', { replace: true })
   }
 
   const notInterested = async () => {
     if (!v) return
-    await api.patchVacancy(v.id, { status: tab === 'not_interested' ? 'new' : 'not_interested' })
+    await api.patchVacancy(v.id, { status: !browsingShort && activeTab === 'not_interested' ? 'new' : 'not_interested' })
     done()
   }
 
   // «Обрані»: сподобалась — пізніше адаптуємо CV пачкою й подамось.
   const shortlist = async () => {
-    if (!v) return
+    if (!v || v.status === 'shortlist') return
     try {
       await api.patchVacancy(v.id, { status: 'shortlist' })
       toast('Додано в «Обрані» на дошці')
     } catch (e) {
       toast((e as Error).message, true)
+      return
     }
     done()
   }
 
   const toggleStar = async () => {
     if (!v) return
-    await api.patchVacancy(v.id, { starred: !v.starred })
+    const starred = !v.starred
+    await api.patchVacancy(v.id, { starred })
+    if (opened?.id === v.id) setOpened({ ...opened, starred })
     await load()
   }
 
@@ -108,7 +169,11 @@ export default function FeedPage() {
         <h1>Вакансії</h1>
         <div className="tabs">
           {([['new', 'Нові'], ['not_interested', 'Нецікаві'], ['saved', 'Збережені']] as [Tab, string][]).map(([t, l]) => (
-            <button key={t} className={tab === t ? 'on' : ''} onClick={() => { setTab(t); setIdx(0) }}>{l} ({lists[t].length})</button>
+            <button key={t} className={!browsingShort && activeTab === t ? 'on' : ''} onClick={() => {
+              setTab(t)
+              const first = lists[t][0]
+              nav(first ? `/feed/${first.id}` : '/feed')
+            }}>{l} ({lists[t].length})</button>
           ))}
         </div>
         <button className="icon-btn" title="Фільтр" onClick={() => setFilterOpen(true)}><IFilter size={18} /></button>
@@ -121,13 +186,13 @@ export default function FeedPage() {
         </button>
       </header>
 
-      {loaded && !v && (
+      {loaded && !v && routeId == null && (
         <div className="feed-empty">
-          <h2>{tab === 'new' ? 'Нових вакансій немає' : 'Тут порожньо'}</h2>
-          <p>{tab === 'new'
+          <h2>{activeTab === 'new' ? 'Нових вакансій немає' : 'Тут порожньо'}</h2>
+          <p>{activeTab === 'new'
             ? 'Парсер перевіряє Djinni і DOU кожні 4 години. Можна запустити його зараз або розширити фільтр.'
             : 'Сюди потраплять вакансії, які ти позначиш.'}</p>
-          {tab === 'new' && (
+          {activeTab === 'new' && (
             <div className="row" style={{ justifyContent: 'center' }}>
               <button className="btn" onClick={() => setFilterOpen(true)}>Змінити фільтр</button>
               <button className="btn primary" onClick={() => nav('/parsers')}>До парсерів</button>
@@ -140,10 +205,10 @@ export default function FeedPage() {
         <div className="feed-wrap">
           <article className="feed-main">
             <div className="row">
-              <div className="feed-idx">{Math.min(idx, list.length - 1) + 1}/{list.length}</div>
+              <div className="feed-idx">{idx + 1}/{list.length}</div>
               <div className="grow" />
-              <button className="btn ghost sm icon" disabled={idx === 0} onClick={() => go(-1)}><IChevronLeft /></button>
-              <button className="btn ghost sm icon" disabled={idx >= list.length - 1} onClick={() => go(1)}><IChevronRight /></button>
+              <button className="btn ghost sm icon" disabled={idx <= 0} onClick={() => go(-1)}><IChevronLeft /></button>
+              <button className="btn ghost sm icon" disabled={idx < 0 || idx >= list.length - 1} onClick={() => go(1)}><IChevronRight /></button>
               <span className="kbd">← →</span>
             </div>
             <h1 className="feed-title">{v.title}</h1>
@@ -201,7 +266,7 @@ export default function FeedPage() {
             <IStar filled />В обрані
           </button>
           <button className="btn light" onClick={notInterested}>
-            {tab === 'not_interested' ? <>Повернути в нові</> : <><IX />Не цікаво</>}
+            {!browsingShort && activeTab === 'not_interested' ? <>Повернути в нові</> : <><IX />Не цікаво</>}
           </button>
           <button className="btn light icon" title={v.starred ? 'Прибрати із збережених' : 'Зберегти'} onClick={toggleStar}>
             <IStar filled={v.starred} />

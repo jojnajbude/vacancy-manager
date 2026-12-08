@@ -230,6 +230,41 @@ export const api = {
   runParsers: () => request<{ started: boolean }>('POST', '/api/parsers/run'),
 }
 
+// ---------- Налаштування агента: ключі, моделі, промпти ----------
+
+export interface KeyView { set: boolean; hint: string }
+export interface AISettingsView {
+  provider: '' | 'gemini' | 'anthropic'
+  gemini_key: KeyView
+  anthropic_key: KeyView
+  gemini_model: string
+  gemini_fallbacks: string[]
+  company_model: string
+  company_fallbacks: string[]
+  anthropic_model: string
+  defaults: { gemini_model: string; gemini_fallbacks: string[]; company_model: string; company_fallbacks: string[]; anthropic_model: string }
+  active_provider: string
+  chain: string[]
+  company_chain: string[]
+}
+export type AISettingsPatch = Partial<{
+  provider: string; gemini_key: string; anthropic_key: string; gemini_model: string; gemini_fallbacks: string[]
+  company_model: string; company_fallbacks: string[]; anthropic_model: string
+}>
+export interface PromptInfo {
+  key: string; file: string; title: string; help: string
+  vars: Record<string, string>; content: string; default: string; custom: boolean
+}
+
+export const settingsApi = {
+  ai: () => request<AISettingsView>('GET', '/api/settings/ai'),
+  saveAI: (p: AISettingsPatch) => request<AISettingsView>('PUT', '/api/settings/ai', p),
+  checkAI: (provider: 'gemini' | 'anthropic') => request<{ ok: boolean; error?: string }>('POST', '/api/settings/ai/check', { provider }),
+  prompts: () => request<PromptInfo[]>('GET', '/api/prompts'),
+  savePrompt: (key: string, content: string) => request<PromptInfo>('PUT', `/api/prompts/${key}`, { content }),
+  resetPrompt: (key: string) => request<PromptInfo>('DELETE', `/api/prompts/${key}`),
+}
+
 // ---------- Довідники для UI ----------
 
 export const BOARD_COLUMNS: { status: Status; label: string; icon: string; empty?: string }[] = [

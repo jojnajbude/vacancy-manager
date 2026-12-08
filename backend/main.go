@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 )
@@ -32,6 +33,7 @@ type Config struct {
 	GeminiModel    string
 	GeminiFallback []string // запасні моделі Gemini, по черзі
 	AIProvider     string   // gemini | anthropic | "" (агент вимкнений)
+	AIProviderEnv  string   // AI_PROVIDER з .env як є (для перенесення в базу)
 
 	CompanyModel      string   // окрема модель для оцінки компаній (у Flash Lite великий денний ліміт)
 	CompanyFallback   []string // її запасні моделі
@@ -45,6 +47,9 @@ type App struct {
 	db      *sql.DB
 	sched   *Scheduler
 	tailorQ *TailorQueue
+
+	aiMu  sync.RWMutex
+	aiCfg *Config // ключі й моделі з бази (див. ai_settings.go)
 }
 
 // loadDotEnv читає KEY=VALUE з .env (не перезаписує вже задані змінні).
@@ -109,6 +114,7 @@ func loadConfig() Config {
 		GeminiModel:    env("GEMINI_MODEL", "gemini-3.8-flash"),
 		GeminiFallback: splitList(env("GEMINI_FALLBACK_MODELS", "gemini-3.5-flash,gemini-3.5-flash-lite")),
 		AIProvider:     strings.ToLower(os.Getenv("AI_PROVIDER")),
+		AIProviderEnv:  strings.ToLower(os.Getenv("AI_PROVIDER")),
 
 		CompanyModel:      env("COMPANY_MODEL", "gemini-3.1-flash-lite"),
 		CompanyFallback:   splitList(env("COMPANY_FALLBACK_MODELS", "gemini-3.5-flash-lite")),
@@ -252,6 +258,9 @@ func main() {
 	app := &App{cfg: cfg, db: db}
 	app.sched = newScheduler(app)
 	app.tailorQ = newTailorQueue(app)
+	if err := app.loadAI(); err != nil {
+		log.Fatalf("ai settings: %v", err)
+	}
 
 	srv := &http.Server{Addr: ":" + cfg.Port, Handler: app.routes()}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -293,6 +302,12 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("POST /api/tailor/batch", a.handleTailorBatch)
 	mux.HandleFunc("POST /api/companies/rate-new", a.handleRateNewCompanies)
 	mux.HandleFunc("POST /api/pdf", a.handlePDF)
+	mux.HandleFunc("GET /api/prompts", a.handlePrompts)
+	mux.HandleFunc("PUT /api/prompts/{key}", a.handleSavePrompt)
+	mux.HandleFunc("DELETE /api/prompts/{key}", a.handleResetPrompt)
+	mux.HandleFunc("GET /api/settings/ai", a.handleGetAI)
+	mux.HandleFunc("PUT /api/settings/ai", a.handlePutAI)
+	mux.HandleFunc("POST /api/settings/ai/check", a.handleCheckAI)
 	mux.HandleFunc("GET /api/vacancies/{id}/company", a.handleVacancyCompany)
 	mux.HandleFunc("POST /api/vacancies/{id}/company/rate", a.handleRateCompany)
 	mux.HandleFunc("POST /api/tailor/jobs/{id}/retry", a.handleTailorRetry)
