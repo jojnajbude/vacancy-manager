@@ -1,31 +1,74 @@
 {
+  "sources": {
+    "dou": { "label": "DOU", "region": "Україна", "enabled": true, "about": "jobs.dou.ua: категорії й досвід із фільтра" },
+    "djinni": { "label": "Djinni", "region": "Україна", "enabled": true, "about": "RSS за ключовими словами + сторінка вакансії" },
+    "careers": { "label": "Сайти компаній", "region": "Україна / світ", "enabled": true, "about": "Кар'єрні сторінки компаній зі списку careers_companies (Ashby, Greenhouse, Lever, Recruitee)" },
+    "nofluffjobs": { "label": "No Fluff Jobs", "region": "Польща / ЦСЄ", "enabled": true, "about": "Пошукове API: категорії з nofluffjobs, зарплата завжди вказана" },
+    "justjoin": { "label": "Just Join IT", "region": "Польща", "enabled": true, "about": "API сайту: категорії з justjoin" },
+    "arbeitnow": { "label": "Arbeitnow", "region": "Німеччина / ЄС", "enabled": true, "about": "Публічне API, останні arbeitnow_pages сторінок по 300 вакансій" },
+    "himalayas": { "label": "Himalayas", "region": "Remote, світ", "enabled": true, "about": "Віддалені вакансії, дозволені з України (запити з himalayas)" }
+  },
+
   "specializations": {
     "frontend_fullstack": {
       "label": "Frontend & Full-stack",
       "djinni": ["JavaScript", "Fullstack", "React.js", "Vue.js"],
-      "dou": ["Front End", "Node.js"]
+      "dou": ["Front End", "Node.js"],
+      "nofluffjobs": ["category=frontend", "category=fullstack"],
+      "justjoin": ["javascript"],
+      "himalayas": ["react developer", "frontend developer", "full stack developer"],
+      "title_keywords": ["front[- ]?end", "full[- ]?stack", "react(?!\\s*native)", "\\bvue(\\.?js)?\\b", "next\\.?js", "javascript", "typescript", "web developer", "ui engineer"],
+      "title_exclude": ["\\.net\\b", "\\bjava\\b(?!script)", "\\bc#", "\\bphp\\b", "\\bruby\\b", "\\bpython\\b", "salesforce", "wordpress"]
     },
     "node_backend": {
       "label": "Node.js Backend",
       "djinni": ["Node.js"],
-      "dou": ["Node.js"]
+      "dou": ["Node.js"],
+      "nofluffjobs": ["category=backend requirement=Node.js"],
+      "justjoin": ["javascript"],
+      "himalayas": ["node.js developer"],
+      "title_keywords": ["node", "nest\\.?js"]
     },
     "react_native": {
       "label": "React Native / Mobile",
       "djinni": ["React Native"],
-      "dou": ["search:React Native"]
+      "dou": ["search:React Native"],
+      "nofluffjobs": ["category=mobile requirement=React Native"],
+      "justjoin": ["mobile"],
+      "himalayas": ["react native"],
+      "title_keywords": ["react[- ]?native", "\\bexpo\\b"]
     },
     "go_backend": {
       "label": "Go Backend",
       "djinni": ["Golang"],
-      "dou": ["Golang"]
+      "dou": ["Golang"],
+      "nofluffjobs": ["category=backend requirement=Go"],
+      "justjoin": ["go"],
+      "himalayas": ["golang developer"],
+      "title_keywords": ["golang", "\\bgo\\b\\s*(developer|engineer|backend)", "backend.*\\bgo\\b"]
     },
     "qa": {
       "label": "QA",
       "djinni": ["QA"],
-      "dou": ["QA"]
+      "dou": ["QA"],
+      "nofluffjobs": ["category=testing"],
+      "justjoin": ["testing"],
+      "himalayas": ["qa engineer"],
+      "title_keywords": ["\\bqa\\b", "quality assurance", "\\bsdet\\b", "test(ing)? (automation )?engineer", "automation engineer"]
     }
   },
+
+  "careers_companies": [
+    { "name": "Preply", "ats": "ashby", "board": "preply" },
+    { "name": "Solidgate", "ats": "ashby", "board": "solidgate" },
+    { "name": "Universe Group", "ats": "ashby", "board": "universe" },
+    { "name": "OBRIO", "ats": "ashby", "board": "obrio" },
+    { "name": "Boosta", "ats": "greenhouse", "board": "boosta" },
+    { "name": "Appflame", "ats": "greenhouse", "board": "appflame" },
+    { "name": "GitLab", "ats": "greenhouse", "board": "gitlab" },
+    { "name": "airSlate", "ats": "lever", "board": "airslate" },
+    { "name": "Clario", "ats": "recruitee", "board": "clario" }
+  ],
 
   "dou_experience": {
     "junior": ["0-1", "1-3"],
@@ -42,5 +85,10 @@
   ],
 
   "djinni_max_detail_pages": 300,
+  "justjoin_max_detail_pages": 150,
+  "nofluffjobs_max_detail_pages": 150,
+  "nofluffjobs_max_pages": 5,
+  "himalayas_max_pages": 3,
+  "arbeitnow_pages": 3,
   "request_delay_seconds": 1.0
 }

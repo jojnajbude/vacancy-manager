@@ -449,7 +449,7 @@ func (a *App) handleIngest(w http.ResponseWriter, r *http.Request) {
 		badRequest(w, "source is required")
 		return
 	}
-	inserted, updated := 0, 0
+	inserted, updated, duplicates := 0, 0, 0
 	for _, iv := range req.Vacancies {
 		if iv.ExternalID == "" || iv.Title == "" {
 			continue
@@ -458,6 +458,17 @@ func (a *App) handleIngest(w http.ResponseWriter, r *http.Request) {
 		skills, _ := json.Marshal(nonNil(iv.Skills))
 		var exists int
 		_ = a.db.QueryRow(`SELECT COUNT(*) FROM vacancies WHERE source = ? AND external_id = ?`, req.Source, iv.ExternalID).Scan(&exists)
+		// Та сама вакансія з іншого сайту (компанія + назва за останні 60 днів) — не дублюємо.
+		if exists == 0 && strings.TrimSpace(iv.Company) != "" {
+			var dup int
+			_ = a.db.QueryRow(`SELECT COUNT(*) FROM vacancies WHERE source <> ? AND lower(trim(company)) = lower(trim(?))
+				AND lower(trim(title)) = lower(trim(?)) AND found_at >= strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-60 days')`,
+				req.Source, iv.Company, iv.Title).Scan(&dup)
+			if dup > 0 {
+				duplicates++
+				continue
+			}
+		}
 		_, err := a.db.Exec(`INSERT INTO vacancies(source, external_id, url, title, company, specialization, level, remote, office,
 				cities, country, salary, skills, description, experience, english, published_at)
 			VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -484,7 +495,7 @@ func (a *App) handleIngest(w http.ResponseWriter, r *http.Request) {
 			updated++
 		}
 	}
-	writeJSON(w, map[string]int{"received": len(req.Vacancies), "inserted": inserted, "updated": updated})
+	writeJSON(w, map[string]int{"received": len(req.Vacancies), "inserted": inserted, "updated": updated, "duplicates": duplicates})
 }
 
 // GET /api/ingest/known?source=djinni — щоб парсер не тягнув сторінки вже відомих вакансій.

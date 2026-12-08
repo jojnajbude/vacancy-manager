@@ -88,6 +88,10 @@ var ukrainianCities = map[string]string{
 
 var countryAliases = map[string]string{
 	"ukraine": "ukraine", "україна": "ukraine", "ua": "ukraine",
+	// Регіони віддаленої роботи з нових джерел: "EU" — з Європи, "Worldwide" — звідки завгодно.
+	"eu": "eu", "europe": "eu", "європа": "eu", "єс": "eu",
+	"worldwide": "worldwide", "anywhere": "worldwide", "global": "worldwide", "будь-де": "worldwide",
+	"poland": "poland", "польща": "poland", "polska": "poland",
 }
 
 func norm(s string) string { return strings.ToLower(strings.TrimSpace(s)) }
@@ -169,8 +173,20 @@ func (f Filters) matches(v *Vacancy) bool {
 }
 
 func (f Filters) officeMatch(v *Vacancy) bool {
-	if len(f.OfficeLocations) == 0 || len(v.Cities) == 0 {
+	if len(f.OfficeLocations) == 0 {
 		return true
+	}
+	if len(v.Cities) == 0 {
+		// Офіс за кордоном без міста (нові джерела): порівнюємо країну.
+		if v.Country == "" {
+			return true
+		}
+		for _, loc := range f.OfficeLocations {
+			if countryKey(loc) == countryKey(v.Country) {
+				return true
+			}
+		}
+		return false
 	}
 	vc := countryKey(v.Country)
 	for _, loc := range f.OfficeLocations {

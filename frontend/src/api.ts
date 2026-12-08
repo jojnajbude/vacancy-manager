@@ -149,6 +149,11 @@ export interface Task {
   company?: string
 }
 
+export interface ParserSourceInfo {
+  key: string; label: string; region: string; about: string; enabled: boolean; vacancies: number
+  last: { at: string; found: number; inserted: number; error: string } | null
+}
+
 export interface ParserRun {
   id: number
   started_at: string
@@ -235,7 +240,9 @@ export const api = {
   saveGoals: (g: { daily_applications: number; daily_followups: number }) => request('PUT', '/api/settings/goals', g),
 
   parserRuns: () => request<{ running: boolean; interval: string; next_at: string; runs: ParserRun[] }>('GET', '/api/parsers/runs'),
-  runParsers: () => request<{ started: boolean }>('POST', '/api/parsers/run'),
+  runParsers: (sources?: string[]) => request<{ started: boolean }>('POST', '/api/parsers/run', sources ? { sources } : undefined),
+  parserSources: () => request<ParserSourceInfo[]>('GET', '/api/parsers/sources'),
+  setParserSource: (key: string, enabled: boolean) => request<void>('PUT', `/api/parsers/sources/${key}`, { enabled }),
 }
 
 // ---------- Налаштування агента: ключі, моделі, промпти ----------
@@ -309,4 +316,7 @@ export const LEVEL_LABEL: Record<string, string> = {
   trainee: 'Trainee', junior: 'Junior', middle: 'Middle', senior: 'Senior', lead: 'Lead',
 }
 
-export const SOURCE_LABEL: Record<string, string> = { djinni: 'Djinni', dou: 'DOU', manual: 'Вручну' }
+export const SOURCE_LABEL: Record<string, string> = {
+  djinni: 'Djinni', dou: 'DOU', manual: 'Вручну', careers: 'Сайт компанії', nofluffjobs: 'No Fluff Jobs',
+  justjoin: 'Just Join IT', arbeitnow: 'Arbeitnow', himalayas: 'Himalayas',
+}

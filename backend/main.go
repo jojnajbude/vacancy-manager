@@ -344,6 +344,8 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("GET /api/ingest/known", a.handleKnownIDs)
 	mux.HandleFunc("GET /api/parsers/runs", a.handleParserRuns)
 	mux.HandleFunc("POST /api/parsers/run", a.handleRunParsers)
+	mux.HandleFunc("GET /api/parsers/sources", a.handleParserSources)
+	mux.HandleFunc("PUT /api/parsers/sources/{key}", a.handlePutParserSource)
 
 	// Зібраний фронтенд (make build); у розробці його віддає Vite.
 	mux.HandleFunc("/", a.serveFrontend)

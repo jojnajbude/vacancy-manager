@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 // Статуси вакансії. Перші три — стрічка (ще не подався), решта — канбан.
@@ -132,6 +133,11 @@ func openDB(dataDir string) (*sql.DB, error) {
 	db.SetMaxOpenConns(1) // SQLite: один писач — без "database is locked"
 	if _, err := db.Exec(schema); err != nil {
 		return nil, fmt.Errorf("schema: %w", err)
+	}
+	// Підсумок запуску по джерелах (JSON) — з'явився разом із новими сайтами.
+	if _, err := db.Exec(`ALTER TABLE parser_runs ADD COLUMN sources TEXT NOT NULL DEFAULT '{}'`); err != nil &&
+		!strings.Contains(err.Error(), "duplicate column") {
+		return nil, fmt.Errorf("migrate parser_runs: %w", err)
 	}
 	return db, nil
 }

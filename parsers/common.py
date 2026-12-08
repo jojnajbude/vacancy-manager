@@ -343,3 +343,149 @@ def jsonld_fields(job: dict) -> dict:
         except (TypeError, ValueError):
             pass
     return out
+
+
+# ---------- Нові джерела: класифікація за назвою і локація з вільного тексту ----------
+
+def classify_title(title: str, specs: List[str], config: dict) -> str:
+    """Перша увімкнена спеціалізація, чиї title_keywords (regex) є в назві вакансії. "" — не наша."""
+    t = title.lower()
+    for spec in specs:
+        sc = config["specializations"].get(spec, {})
+        if any(re.search(p, t, re.I) for p in sc.get("title_keywords", [])) and \
+                not any(re.search(p, t, re.I) for p in sc.get("title_exclude", [])):
+            return spec
+    return ""
+
+
+# Країни й великі міста поза Україною: щоб вакансія з Барселони чи США не вважалась «будь-де».
+WORLD_COUNTRIES = {
+    "united states": "USA", "u.s.": "USA", "canada": "Canada", "brazil": "Brazil", "india": "India", "mexico": "Mexico",
+    "argentina": "Argentina", "france": "France", "italy": "Italy", "belgium": "Belgium", "ireland": "Ireland",
+    "switzerland": "Switzerland", "denmark": "Denmark", "norway": "Norway", "greece": "Greece", "turkey": "Turkey",
+    "japan": "Japan", "australia": "Australia", "singapore": "Singapore", "deutschland": "Germany", "polska": "Poland",
+}
+WORLD_CITIES = {
+    "barcelona": "Spain", "madrid": "Spain", "valencia": "Spain", "berlin": "Germany", "munich": "Germany",
+    "münchen": "Germany", "hamburg": "Germany", "frankfurt": "Germany", "köln": "Germany", "cologne": "Germany",
+    "stuttgart": "Germany", "düsseldorf": "Germany", "warsaw": "Poland", "warszawa": "Poland", "kraków": "Poland",
+    "krakow": "Poland", "wrocław": "Poland", "wroclaw": "Poland", "gdańsk": "Poland", "gdansk": "Poland",
+    "poznań": "Poland", "poznan": "Poland", "łódź": "Poland", "lodz": "Poland", "katowice": "Poland",
+    "lisbon": "Portugal", "lisboa": "Portugal", "porto": "Portugal", "amsterdam": "Netherlands", "rotterdam": "Netherlands",
+    "london": "UK", "manchester": "UK", "prague": "Czechia", "praha": "Czechia", "paris": "France", "dublin": "Ireland",
+    "vienna": "Austria", "wien": "Austria", "tallinn": "Estonia", "vilnius": "Lithuania", "riga": "Latvia",
+    "belgrade": "Serbia", "limassol": "Cyprus", "nicosia": "Cyprus", "bucharest": "Romania", "sofia": "Bulgaria",
+    "budapest": "Hungary", "zurich": "Switzerland", "zürich": "Switzerland", "stockholm": "Sweden", "helsinki": "Finland",
+    "copenhagen": "Denmark", "oslo": "Norway", "milan": "Italy", "rome": "Italy", "tbilisi": "Georgia",
+    "new york": "USA", "san francisco": "USA", "san carlos": "USA", "seattle": "USA", "austin": "USA", "boston": "USA",
+    "chicago": "USA", "los angeles": "USA", "toronto": "Canada", "vancouver": "Canada", "dubai": "UAE", "tel aviv": "Israel",
+}
+
+REGION_WORDS = {
+    "worldwide": "Worldwide", "anywhere": "Worldwide", "global": "Worldwide", "remote, global": "Worldwide",
+    "europe": "EU", "eu": "EU", "emea": "EU", "european union": "EU", "cet": "EU",
+}
+
+
+def place_info(*texts: str) -> dict:
+    """Формат роботи, міста й країна з рядків локації («Remote, Europe», «Kyiv, Ukraine; Warsaw, Poland»).
+    Для віддаленої роботи country — звідки можна працювати: країна, "EU" або "Worldwide"."""
+    joined = " ; ".join(t for t in texts if t)
+    low = joined.lower()
+    remote = bool(REMOTE_RE.search(joined))
+    cities = find_cities(joined)
+    countries: List[str] = []
+    for key, name in list(COUNTRIES.items()) + list(WORLD_COUNTRIES.items()) + list(WORLD_CITIES.items()):
+        if len(key) <= 3:  # «uk», «usa», «uae» — лише окремим словом
+            if re.search(r"(?<![a-z])" + re.escape(key) + r"(?![a-z])", low) and name not in countries:
+                countries.append(name)
+        elif key in low and name not in countries:
+            countries.append(name)
+    if cities and "Ukraine" not in countries:
+        countries.insert(0, "Ukraine")
+    region = ""
+    for key, name in REGION_WORDS.items():
+        if re.search(r"(?<![a-z])" + re.escape(key) + r"(?![a-z])", low):
+            region = region or name
+    # Україна має пріоритет: так вакансія проходить фільтр «віддалено з України».
+    if "Ukraine" in countries:
+        country = "Ukraine"
+    elif remote and region:
+        country = region  # «Remote, Europe; Warsaw, Poland» — віддалено з Європи
+    else:
+        country = countries[0] if countries else region
+    office = bool(OFFICE_RE.search(joined)) or (bool(cities or countries) and not remote)
+    return {"remote": remote, "office": office, "cities": cities, "country": country}
+
+
+def epoch_to_iso(v) -> str:
+    """Секунди або мілісекунди від 1970 → ISO UTC."""
+    try:
+        x = float(v)
+    except (TypeError, ValueError):
+        return ""
+    if x > 1e12:
+        x /= 1000
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(x))
+
+
+def http_json(url: str, data=None, headers: Optional[dict] = None, timeout: int = 30):
+    """GET (або POST, якщо є data) і JSON-відповідь."""
+    if data is None and not headers:
+        return json.loads(http_get(url, timeout=timeout))
+    h = {"User-Agent": USER_AGENT, "Accept": "application/json"}
+    h.update(headers or {})
+    body = json.dumps(data).encode() if data is not None else None
+    req = urllib.request.Request(url, data=body, headers=h, method="POST" if body is not None else "GET")
+    with urllib.request.urlopen(req, timeout=timeout, context=_CTX) as resp:
+        return json.loads(resp.read().decode("utf-8", errors="replace"))
+
+
+def salary_text(lo, hi, currency: str = "", period: str = "") -> str:
+    """«$3000–4500/міс» з чисел; порожньо, якщо чисел немає."""
+    def num(v):
+        try:
+            f = float(v)
+            return f if f > 0 else None
+        except (TypeError, ValueError):
+            return None
+    lo, hi = num(lo), num(hi)
+    if not lo and not hi:
+        return ""
+    cur = {"USD": "$", "EUR": "€", "GBP": "£", "PLN": "PLN "}.get((currency or "").upper(), (currency + " ") if currency else "")
+    fmt = lambda f: str(int(round(f)))
+    s = f"{cur}{fmt(lo)}–{fmt(hi)}" if lo and hi and lo != hi else f"{cur}{fmt(lo or hi)}"
+    p = (period or "").lower()
+    if p.startswith("year") or p in ("annual", "yearly"):
+        s += "/рік"
+    elif p.startswith("hour"):
+        s += "/год"
+    elif p.startswith("month"):
+        s += "/міс"
+    return s
+
+
+def vacancy(**kw) -> dict:
+    """Запис вакансії для /api/ingest з типовими значеннями."""
+    base = {
+        "external_id": "", "url": "", "title": "", "company": "", "specialization": "", "level": "",
+        "remote": False, "office": False, "cities": [], "country": "", "salary": "", "skills": [],
+        "description": "", "experience": "", "english": "", "published_at": "",
+    }
+    base.update(kw)
+    base["published_at"] = iso_utc(base["published_at"])
+    return base
+
+
+def iso_utc(s: str) -> str:
+    """Будь-який ISO-час («…+00:00», «….775Z», «…-04:00») → «YYYY-MM-DDTHH:MM:SSZ» в UTC."""
+    if not s:
+        return ""
+    from datetime import datetime
+    try:
+        d = datetime.fromisoformat(s.replace("Z", "+00:00"))
+    except ValueError:
+        return s
+    if d.tzinfo is None:
+        d = d.replace(tzinfo=timezone.utc)
+    return d.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
