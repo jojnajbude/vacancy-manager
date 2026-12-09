@@ -1,7 +1,7 @@
 import { NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { useState, type ReactNode } from 'react'
 import { useStore } from './store'
-import { IBars, IBoard, IChevronRight, IFile, IFilter, IRefresh, ISearch, ISliders, ITable } from './icons'
+import { IBars, IBook, IBoard, IChevronRight, IFile, IFilter, IRefresh, ISearch, ISliders, ITable } from './icons'
 import BoardPage from './pages/BoardPage'
 import FeedPage from './pages/FeedPage'
 import TablePage from './pages/TablePage'
@@ -10,6 +10,7 @@ import ParsersPage from './pages/ParsersPage'
 import SettingsPage from './pages/SettingsPage'
 import AllVacanciesPage from './pages/AllVacanciesPage'
 import AgentHistoryPage from './pages/AgentHistoryPage'
+import DocsPage from './pages/DocsPage'
 import FilterPanel from './components/FilterPanel'
 import TailorQueue from './components/TailorQueue'
 import VacancyTabPrompt from './components/VacancyTabPrompt'
@@ -26,6 +27,7 @@ export default function App() {
         <Route path="/parsers" element={<Shell><ParsersPage /></Shell>} />
         <Route path="/settings" element={<Shell><SettingsPage /></Shell>} />
         <Route path="/agent" element={<Shell><AgentHistoryPage /></Shell>} />
+        <Route path="/docs" element={<Shell><DocsPage /></Shell>} />
         <Route path="/feed/:id?" element={<FeedPage />} />
       </Routes>
       {filterOpen && <FilterPanel />}
@@ -62,6 +64,7 @@ function Shell({ children, search }: { children: ReactNode; search?: boolean }) 
           <NavLink to="/documents"><IFile size={15} />Мої CV</NavLink>
           <NavLink to="/parsers"><IRefresh size={15} />Парсери</NavLink>
           <NavLink to="/settings"><ISliders size={15} />Налаштування</NavLink>
+          <NavLink to="/docs"><IBook size={15} />Docs</NavLink>
         </nav>
         <div className="spacer" />
         {search && (

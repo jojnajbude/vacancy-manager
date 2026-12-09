@@ -110,6 +110,8 @@ type Document struct {
 	VacancyID *int64 `json:"vacancy_id"`
 	CreatedAt string `json:"created_at"`
 	HasFile   bool   `json:"has_file"`
+	// Checks: що перевірити в адаптованому CV (див. cv_check.go); рахується на льоту.
+	Checks []string `json:"checks,omitempty"`
 }
 
 func (a *App) listDocuments(where string, args ...any) ([]Document, error) {

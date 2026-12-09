@@ -35,6 +35,14 @@ export default function FeedPage() {
   const [shortNav, setShortNav] = useState<Vacancy[] | null>(null)
   const [asked, setAsked] = useState(false) // після «Відгукнутися» питаємо, чи подався
   const vtab = useVacancyTab() // вкладка вакансії на сайті-джерелі, яку відкрили ми
+  // «Буду подаватися»: скільки всього і скільки ще без CV — агент пише їх пачками по meta.tailor_batch
+  const [short, setShort] = useState<{ total: number; noCv: number } | null>(null)
+  useEffect(() => {
+    api.board().then((b) => {
+      const s = b.filter((x) => x.status === 'shortlist')
+      setShort({ total: s.length, noCv: s.filter((x) => !x.has_tailored_cv).length })
+    }).catch(() => {})
+  }, [version])
   const [applyFor, setApplyFor] = useState<Vacancy | null>(null)
   const [docs, setDocs] = useState<Doc[]>([])
 
@@ -192,6 +200,19 @@ export default function FeedPage() {
           <IBars size={15} /><span className="lbl-long">Усі вакансії</span>
         </button>
         <button className="icon-btn" title="Фільтр" onClick={() => setFilterOpen(true)}><IFilter size={18} /></button>
+        {short && (() => {
+          const batch = meta?.tailor_batch || 15
+          const inBatch = short.noCv % batch
+          const toFull = inBatch ? batch - inBatch : 0
+          return (
+            <button className={`short-pill ${short.noCv > 0 && toFull === 0 ? 'full' : ''}`} onClick={() => nav('/')}
+              title={`«Буду подаватися»: ${short.total}, з них без CV ${short.noCv}.\nАгент пише CV пачками по ${batch} за один запит, тож найвигідніше, коли вакансій без CV кратно ${batch}.`
+                + (short.noCv === 0 ? '' : toFull ? `\nДо повної пачки ще ${toFull}.` : '\nПачка повна — можна запускати «Адаптувати».')}>
+              <ISend size={13} /><b>{short.total}</b>
+              {short.noCv > 0 && <span className="dim">без CV {short.noCv}/{Math.ceil(short.noCv / batch) * batch}</span>}
+            </button>
+          )
+        })()}
         <div className="grow" />
         {hasLetter === false && (
           <>

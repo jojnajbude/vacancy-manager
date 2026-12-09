@@ -496,6 +496,41 @@ select.select, select.select.status {
 .tbl select.select { padding-right: 26px; background-position: right 8px center; background-size: 10px; }
 select.select option { background: var(--bg-2); color: var(--text); }
 
+/* Плашка «Буду подаватися» в шапці стрічки */
+.short-pill { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border-radius: 15px; flex-shrink: 0;
+  background: #3a2d63; border: 1px solid transparent; color: var(--accent-soft); font-size: 12px; white-space: nowrap; }
+.short-pill b { font-size: 13px; }
+.short-pill .dim { color: #9d8fd0; }
+.short-pill.full { border-color: #3fbf6f; }
+.short-pill:hover { background: #45367a; }
+
+/* ---------- Документація ---------- */
+.docs { display: flex; gap: 28px; align-items: flex-start; }
+.docs-toc { position: sticky; top: 92px; width: 210px; flex-shrink: 0; display: flex; flex-direction: column; gap: 2px; }
+.docs-toc button { all: unset; cursor: pointer; padding: 7px 10px; border-radius: 7px; font-size: 13px; color: var(--muted); }
+.docs-toc button:hover { color: var(--text); background: var(--panel); }
+.docs-toc button.on { color: var(--text); background: var(--card); box-shadow: inset 2px 0 0 var(--accent-soft); }
+.docs-body { flex: 1; min-width: 0; max-width: 860px; display: flex; flex-direction: column; gap: 14px; }
+.docs-sec h2 { font-size: 17px; margin: 0 0 10px; }
+.docs-sec p { margin: 0 0 10px; line-height: 1.6; }
+.docs-sec p:last-child { margin-bottom: 0; }
+.docs-sec code { font-family: ui-monospace, Menlo, monospace; font-size: .92em; color: var(--accent-soft); }
+.docs-sec a { color: var(--accent-soft); }
+.docs-list { margin: 0 0 10px; padding-left: 18px; line-height: 1.6; }
+.docs-list li { margin-bottom: 6px; }
+.docs-list li::marker { color: var(--accent-soft); }
+.docs-flow { list-style: none; counter-reset: st; margin: 6px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.docs-flow li { counter-increment: st; background: var(--bg-2); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 3px; }
+.docs-flow li b::before { content: counter(st) '. '; color: var(--accent-soft); }
+.docs-flow li span { font-size: 12px; color: var(--muted); line-height: 1.4; }
+.docs-tbl { margin: 4px 0 10px; }
+.docs-tbl td { vertical-align: top; }
+.docs-tbl td:first-child { white-space: nowrap; width: 1%; padding-right: 18px; }
+.docs-tbl .src { margin-right: 4px; }
+.docs-stages { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 10px; }
+.docs-stages .pill { font-size: 12px; padding: 4px 10px; }
+@media (max-width: 1100px) { .docs-toc { display: none; } }
+
 /* ---------- Адаптивність: ноутбуки (MacBook 1280–1512) і вужчі вікна ---------- */
 .topbar .cta { height: 48px; padding: 0 24px; }
 .topbar h1, .topbar .tq, .topbar .icon-btn, .topbar .new-count, .topbar .cta { flex-shrink: 0; }
@@ -553,3 +588,9 @@ select.select option { background: var(--bg-2); color: var(--text); }
   .feed-side { width: auto; }
   .sidebar { display: none; }
 }
+
+/* «перевір» біля адаптованого CV */
+.pill.check-pill { border: 0; cursor: pointer; margin-top: 8px; white-space: nowrap; font-size: 11px; color: #f5c36b; background: #3d3220; font-family: inherit; }
+.pill.check-pill:hover { background: #4a3c24; }
+.cv-checks { margin: 8px 0 0; padding: 8px 10px 8px 26px; border-radius: 8px; background: #2a2418; color: #e9d6ae; font-size: 12.5px; line-height: 1.5; }
+.cv-checks li + li { margin-top: 4px; }

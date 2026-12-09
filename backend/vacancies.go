@@ -240,6 +240,7 @@ func (a *App) handleGetVacancy(w http.ResponseWriter, r *http.Request) {
 		httpError(w, err)
 		return
 	}
+	a.addCvChecks(d.Documents)
 	writeJSON(w, d)
 }
 

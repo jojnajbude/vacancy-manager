@@ -77,6 +77,8 @@ export interface Doc {
   vacancy_id: number | null
   created_at: string
   has_file: boolean
+  /** Що перевірити в адаптованому CV: технології не з тієї роботи, зниклий Shopify. */
+  checks?: string[]
 }
 
 export interface VacancyDetail extends Vacancy {

@@ -10,6 +10,7 @@ export default function TailoredDocs({ docs, onChange }: { docs: Doc[]; onChange
   const [open, setOpen] = useState<number | null>(null)
   const [draft, setDraft] = useState('')
   const [busy, setBusy] = useState<number | null>(null)
+  const [checksOpen, setChecksOpen] = useState<number | null>(null)
 
   const pdf = async (d: Doc) => {
     setBusy(d.id)
@@ -47,6 +48,17 @@ export default function TailoredDocs({ docs, onChange }: { docs: Doc[]; onChange
               <ITrash size={14} />
             </button>
           </div>
+          {d.kind === 'cv' && !!d.checks?.length && (
+            <button className="pill check-pill" title="Агент міг додати те, чого в цій роботі немає"
+              onClick={() => setChecksOpen(checksOpen === d.id ? null : d.id)}>
+              перевір · {d.checks.length} {checksOpen === d.id ? '▴' : '▾'}
+            </button>
+          )}
+          {checksOpen === d.id && !!d.checks?.length && (
+            <ul className="cv-checks">
+              {d.checks.map((c, i) => <li key={i}>{c}</li>)}
+            </ul>
+          )}
           {open === d.id && (
             <>
               <textarea className="textarea" style={{ minHeight: 280, marginTop: 10, fontSize: 13 }} value={draft} onChange={(e) => setDraft(e.target.value)} />
