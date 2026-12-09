@@ -30,8 +30,8 @@ export default function CompanyCard({ v }: { v: Vacancy }) {
   const busy = job ? (job.job.status === 'running' ? 'Агент читає відгуки…' : `У черзі (${job.place})`) : ''
 
   const rateBtn = (label: string, small?: boolean) => (
-    <button className={`btn sm ${small ? 'ghost' : ''}`} disabled={!!job || !meta?.ai_enabled}
-      title={meta?.ai_enabled ? 'Агент прочитає сторінку компанії й відгуки на DOU та поставить оцінку' : 'Додай GEMINI_API_KEY у .env'}
+    <button className={`btn sm ${small ? 'ghost' : ''}`} disabled={!!job || !meta?.company_ai}
+      title={meta?.company_ai ? 'Агент прочитає сторінку компанії й відгуки на DOU та поставить оцінку' : 'Ввімкни провайдера для оцінки компаній у «Налаштуваннях»'}
       onClick={() => enqueueCompanyRating(v.id)}>
       {small ? <IRefresh size={13} /> : <ISparkle size={14} />}{busy || label}
     </button>

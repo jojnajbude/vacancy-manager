@@ -364,8 +364,8 @@ func (a *App) handleTailorBatch(w http.ResponseWriter, r *http.Request) {
 
 // POST /api/companies/rate-new — оцінити ще не оцінені компанії свіжих вакансій.
 func (a *App) handleRateNewCompanies(w http.ResponseWriter, r *http.Request) {
-	if a.ai().AIProvider == "" {
-		writeJSONStatus(w, http.StatusPreconditionFailed, map[string]string{"error": "Агент вимкнений: додай ключ Gemini або Claude на сторінці «Налаштування»"})
+	if len(a.ai().companyChain()) == 0 {
+		writeJSONStatus(w, http.StatusPreconditionFailed, map[string]string{"error": noCompanyAIMsg})
 		return
 	}
 	writeJSONStatus(w, http.StatusAccepted, map[string]int{"queued": a.enqueueCompanyRatings(), "batch_size": a.cfg.CompanyBatch})

@@ -16,7 +16,12 @@ import (
 
 // Агент адаптації: бере оригінальне CV і опис вакансії, повертає
 // резюме під вакансію (щоб пройти первинну фільтрацію) і супровідний лист.
-// Працює, якщо на сторінці «Налаштування» задано ключ Gemini або Claude.
+// Працює, якщо на сторінці «Налаштування» задано ключ Gemini, Claude або свій провайдер.
+
+const (
+	noAIMsg        = "Агент вимкнений: додай ключ Gemini, Claude або свого провайдера і ввімкни його для CV на сторінці «Налаштування»"
+	noCompanyAIMsg = "Оцінка компаній вимкнена: ввімкни для неї провайдера з ключем на сторінці «Налаштування»"
+)
 
 var tagRe = regexp.MustCompile(`<[^>]+>`)
 
@@ -30,7 +35,7 @@ func stripHTML(s string) string {
 // tailorPrecheck — чи можна взагалі адаптувати: агент увімкнений і є оригінальне CV з текстом.
 func (a *App) tailorPrecheck() string {
 	if a.ai().AIProvider == "" {
-		return "Агент вимкнений: додай ключ Gemini або Claude на сторінці «Налаштування»"
+		return noAIMsg
 	}
 	cvs, err := a.listDocuments(`kind = 'cv' AND original = 1`)
 	if err != nil || len(cvs) == 0 || strings.TrimSpace(cvs[0].Content) == "" {
@@ -98,7 +103,7 @@ func (a *App) letterTemplatePrompt() string {
 }
 
 // callAI іде ланцюжком a.ai().aiChain(): основна модель, далі запасні
-// (інші моделі Gemini, Claude), доки якась не відповість.
+// (інші моделі Gemini, свої провайдери, Claude), доки якась не відповість.
 // Повертає текст і назву моделі, що відповіла.
 func (a *App) callAI(ctx context.Context, system, user string) (string, string, error) {
 	return a.callChain(ctx, a.ai().aiChain(), system, user, 16384)
@@ -107,17 +112,20 @@ func (a *App) callAI(ctx context.Context, system, user string) (string, string, 
 // callChain — те саме для довільного ланцюжка моделей і ліміту вихідних токенів.
 func (a *App) callChain(ctx context.Context, chain []aiStep, system, user string, maxTokens int) (string, string, error) {
 	if len(chain) == 0 {
-		return "", "", errors.New("Агент вимкнений: додай ключ Gemini або Claude на сторінці «Налаштування»")
+		return "", "", errors.New(noAIMsg)
 	}
 	var errs []string
 	for i, step := range chain {
 		last := i == len(chain)-1
 		var text string
 		var err error
-		if step.Provider == "gemini" {
+		switch step.Provider {
+		case "gemini":
 			text, err = a.callGemini(ctx, step.Model, system, user, last, maxTokens)
-		} else {
+		case "anthropic":
 			text, err = a.callClaude(ctx, system, user, maxTokens)
+		default:
+			text, err = a.callOpenAI(ctx, step, system, user, last, maxTokens)
 		}
 		if err == nil {
 			if i > 0 {
@@ -137,7 +145,6 @@ func (a *App) callChain(ctx context.Context, chain []aiStep, system, user string
 }
 
 // callGemini — Gemini API generateContent (ключ з https://aistudio.google.com/apikey).
-// last — це остання модель у ланцюжку: тоді чекаємо довше, бо далі пробувати нічого.
 func (a *App) callGemini(ctx context.Context, model, system, user string, last bool, maxTokens int) (string, error) {
 	body, _ := json.Marshal(map[string]any{
 		"systemInstruction": map[string]any{"parts": []map[string]string{{"text": system}}},
@@ -148,43 +155,9 @@ func (a *App) callGemini(ctx context.Context, model, system, user string, last b
 		"generationConfig": map[string]any{"maxOutputTokens": maxTokens},
 	})
 	url := "https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent"
-	// 503 (модель перевантажена) зазвичай минає за кілька секунд — пробуємо ще.
-	// 429 (вичерпано ліміт) повторювати сенсу мало: одразу переходимо до наступної моделі.
-	attempts, attempts429 := 2, 1
-	if last {
-		attempts, attempts429 = 4, 4
-	}
-	var raw []byte
-	for attempt, wait := 1, 3*time.Second; ; attempt, wait = attempt+1, wait*2 {
-		req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
-		if err != nil {
-			return "", err
-		}
-		req.Header.Set("x-goog-api-key", a.ai().GeminiKey)
-		req.Header.Set("content-type", "application/json")
-		resp, err := http.DefaultClient.Do(req)
-		if err != nil {
-			return "", err
-		}
-		raw, _ = io.ReadAll(resp.Body)
-		resp.Body.Close()
-		if resp.StatusCode == http.StatusOK {
-			break
-		}
-		switch {
-		case resp.StatusCode == http.StatusTooManyRequests && attempt >= attempts429:
-			return "", fmt.Errorf("вичерпано ліміт (429): %s", shortErr(raw))
-		case resp.StatusCode == http.StatusServiceUnavailable && attempt >= attempts:
-			return "", fmt.Errorf("модель перевантажена (503): %s", shortErr(raw))
-		case resp.StatusCode != http.StatusTooManyRequests && resp.StatusCode != http.StatusServiceUnavailable:
-			return "", fmt.Errorf("Gemini API %d: %s", resp.StatusCode, shortErr(raw))
-		}
-		log.Printf("tailor: Gemini %d, повтор через %s", resp.StatusCode, wait)
-		select {
-		case <-ctx.Done():
-			return "", ctx.Err()
-		case <-time.After(wait):
-		}
+	raw, err := postRetry(ctx, "Gemini", url, map[string]string{"x-goog-api-key": a.ai().GeminiKey}, body, last)
+	if err != nil {
+		return "", err
 	}
 	var out struct {
 		Candidates []struct {
@@ -219,6 +192,100 @@ func (a *App) callGemini(ctx context.Context, model, system, user string, last b
 	}
 	if c.FinishReason == "MAX_TOKENS" {
 		return "", fmt.Errorf("Gemini обрізав відповідь (MAX_TOKENS): CV задовге або модель забагато «думала»")
+	}
+	return text, nil
+}
+
+// postRetry шле JSON POST і повторює, коли варто.
+// 502/503 (модель перевантажена) зазвичай минає за кілька секунд — пробуємо ще.
+// 429 (вичерпано ліміт) повторювати сенсу мало: одразу переходимо до наступної моделі.
+// last — це остання модель у ланцюжку: тоді чекаємо довше, бо далі пробувати нічого.
+func postRetry(ctx context.Context, api, url string, headers map[string]string, body []byte, last bool) ([]byte, error) {
+	attempts, attempts429 := 2, 1
+	if last {
+		attempts, attempts429 = 4, 4
+	}
+	for attempt, wait := 1, 3*time.Second; ; attempt, wait = attempt+1, wait*2 {
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
+		if err != nil {
+			return nil, err
+		}
+		for k, v := range headers {
+			req.Header.Set(k, v)
+		}
+		req.Header.Set("content-type", "application/json")
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			return nil, err
+		}
+		raw, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		busy := resp.StatusCode == http.StatusServiceUnavailable || resp.StatusCode == http.StatusBadGateway
+		switch {
+		case resp.StatusCode == http.StatusOK:
+			return raw, nil
+		case resp.StatusCode == http.StatusTooManyRequests && attempt >= attempts429:
+			return nil, fmt.Errorf("вичерпано ліміт (429): %s", shortErr(raw))
+		case busy && attempt >= attempts:
+			return nil, fmt.Errorf("модель перевантажена (%d): %s", resp.StatusCode, shortErr(raw))
+		case resp.StatusCode != http.StatusTooManyRequests && !busy:
+			return nil, fmt.Errorf("%s API %d: %s", api, resp.StatusCode, shortErr(raw))
+		}
+		log.Printf("tailor: %s %d, повтор через %s", api, resp.StatusCode, wait)
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(wait):
+		}
+	}
+}
+
+// callOpenAI — будь-який OpenAI-сумісний API (/chat/completions): OpenRouter, Groq, Ollama…
+func (a *App) callOpenAI(ctx context.Context, step aiStep, system, user string, last bool, maxTokens int) (string, error) {
+	p := a.ai().custom(step.Provider)
+	if p == nil {
+		return "", errors.New("провайдера видалено")
+	}
+	body, _ := json.Marshal(map[string]any{
+		"model": step.Model,
+		"messages": []map[string]string{
+			{"role": "system", "content": system},
+			{"role": "user", "content": user},
+		},
+		"max_tokens": maxTokens,
+	})
+	raw, err := postRetry(ctx, p.Name, p.BaseURL+"/chat/completions", bearer(p.Key), body, last)
+	if err != nil {
+		return "", err
+	}
+	var out struct {
+		Choices []struct {
+			Message struct {
+				Content string `json:"content"`
+			} `json:"message"`
+			FinishReason string `json:"finish_reason"`
+		} `json:"choices"`
+		Error *struct {
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return "", err
+	}
+	// OpenRouter буває повертає помилку моделі з кодом 200.
+	if out.Error != nil {
+		return "", fmt.Errorf("%s: %s", p.Name, out.Error.Message)
+	}
+	if len(out.Choices) == 0 {
+		return "", fmt.Errorf("%s не відповів", p.Name)
+	}
+	c := out.Choices[0]
+	text := strings.TrimSpace(c.Message.Content)
+	if text == "" {
+		return "", fmt.Errorf("%s повернув порожню відповідь (finish_reason: %s)", p.Name, c.FinishReason)
+	}
+	if c.FinishReason == "length" {
+		return "", fmt.Errorf("%s обрізав відповідь (length): CV задовге або модель забагато «думала»", p.Name)
 	}
 	return text, nil
 }

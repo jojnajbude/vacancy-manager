@@ -31,9 +31,12 @@ type Config struct {
 	PromptsDir     string
 	GeminiKey      string
 	GeminiModel    string
-	GeminiFallback []string // запасні моделі Gemini, по черзі
-	AIProvider     string   // gemini | anthropic | "" (агент вимкнений)
-	AIProviderEnv  string   // AI_PROVIDER з .env як є (для перенесення в базу)
+	GeminiFallback []string         // запасні моделі Gemini, по черзі
+	Custom         []CustomProvider // свої OpenAI-сумісні провайдери (OpenRouter тощо)
+	CVOrder        []ChainItem      // провайдери для CV і персональних даних, за пріоритетом
+	CompanyOrder   []ChainItem      // провайдери для оцінки компаній (лише публічні дані)
+	AIProvider     string           // перший робочий з CVOrder (або AI_PROVIDER з .env); "" — агент CV вимкнений
+	AIProviderEnv  string           // AI_PROVIDER з .env як є (для перенесення в базу)
 
 	CompanyModel      string   // окрема модель для оцінки компаній (у Flash Lite великий денний ліміт)
 	CompanyFallback   []string // її запасні моделі
@@ -124,61 +127,149 @@ func loadConfig() Config {
 	}.withProvider()
 }
 
-// withProvider обирає модель для агента: явно з AI_PROVIDER, інакше
-// Gemini, якщо є його ключ, далі Claude. Без ключа агент вимкнений.
+// withProvider обирає, хто пише CV першим: перший увімкнений робочий провайдер у cvOrder().
+// AI_PROVIDER з .env (чи старе поле provider у базі) ставить свого провайдера на початок.
+// Без ключа агент CV вимкнений.
 func (c Config) withProvider() Config {
-	switch c.AIProvider {
-	case "gemini":
-		if c.GeminiKey == "" {
-			c.AIProvider = ""
-		}
-	case "anthropic", "claude":
+	if c.AIProvider == "claude" {
 		c.AIProvider = "anthropic"
-		if c.AnthropicKey == "" {
-			c.AIProvider = ""
-		}
-	default:
-		switch {
-		case c.GeminiKey != "":
-			c.AIProvider = "gemini"
-		case c.AnthropicKey != "":
-			c.AIProvider = "anthropic"
-		default:
-			c.AIProvider = ""
+	}
+	if c.AIProvider != "" {
+		c.CVOrder = append([]ChainItem{{c.AIProvider, true}}, c.CVOrder...)
+	}
+	c.AIProvider = ""
+	for _, it := range c.cvOrder() {
+		if it.On && c.usable(it.ID) {
+			c.AIProvider = it.ID
+			break
 		}
 	}
 	return c
 }
 
-type aiStep struct{ Provider, Model string }
+type aiStep struct{ Provider, Model string } // Provider: gemini | anthropic | custom:<id>
 
-// aiChain — порядок моделей для агента: основний провайдер, потім запасний.
-// Gemini — це основна модель і GEMINI_FALLBACK_MODELS (у кожної свій безкоштовний ліміт).
-func (c Config) aiChain() []aiStep {
-	gemini := func() []aiStep {
-		if c.GeminiKey == "" {
-			return nil
-		}
-		steps := []aiStep{{"gemini", c.GeminiModel}}
-		for _, m := range c.GeminiFallback {
-			if m != c.GeminiModel {
-				steps = append(steps, aiStep{"gemini", m})
-			}
-		}
-		return steps
+// ChainItem — провайдер у списку пріоритету задачі; On — чи можна йому цю задачу.
+type ChainItem struct {
+	ID string `json:"id"` // gemini | anthropic | custom:<id>
+	On bool   `json:"on"`
+}
+
+// cvOrder і companyOrder — провайдери задачі за пріоритетом з адмінки.
+// CV — персональні дані, тож свої провайдери (OpenRouter тощо) туди за замовчуванням не йдуть.
+func (c Config) cvOrder() []ChainItem      { return c.order(c.CVOrder, true) }
+func (c Config) companyOrder() []ChainItem { return c.order(c.CompanyOrder, false) }
+
+// order — збережений список без видалених провайдерів, плюс ті, яких у ньому ще немає,
+// у стандартному порядку: Gemini, свої, Claude (платний — останній); якщо Claude
+// у списку останній, нові стають перед ним.
+func (c Config) order(saved []ChainItem, personal bool) []ChainItem {
+	all := []string{"gemini"}
+	for _, p := range c.Custom {
+		all = append(all, "custom:"+p.ID)
 	}
-	var claude []aiStep
-	if c.AnthropicKey != "" {
-		claude = []aiStep{{"anthropic", c.AnthropicModel}}
+	all = append(all, "anthropic")
+	known := map[string]bool{}
+	for _, g := range all {
+		known[g] = true
 	}
-	switch c.AIProvider {
-	case "gemini":
-		return append(gemini(), claude...)
-	case "anthropic":
-		return append(claude, gemini()...)
+	var out []ChainItem
+	seen := map[string]bool{}
+	for _, it := range saved {
+		if known[it.ID] && !seen[it.ID] {
+			seen[it.ID] = true
+			out = append(out, it)
+		}
+	}
+	var tail []ChainItem
+	if n := len(out); n > 1 && out[n-1].ID == "anthropic" {
+		out, tail = out[:n-1], out[n-1:]
+	}
+	for _, g := range all {
+		if !seen[g] {
+			out = append(out, ChainItem{g, !personal || !strings.HasPrefix(g, "custom:")})
+		}
+	}
+	return append(out, tail...)
+}
+
+func (c Config) custom(group string) *CustomProvider {
+	id, ok := strings.CutPrefix(group, "custom:")
+	if !ok {
+		return nil
+	}
+	for i := range c.Custom {
+		if c.Custom[i].ID == id {
+			return &c.Custom[i]
+		}
 	}
 	return nil
 }
+
+// usable — чи можна звертатися до провайдера: є ключ (у свого — адреса й модель; ключ
+// необов'язковий, бо локальному серверу він не потрібен).
+func (c Config) usable(group string) bool {
+	switch group {
+	case "gemini":
+		return c.GeminiKey != ""
+	case "anthropic":
+		return c.AnthropicKey != ""
+	}
+	p := c.custom(group)
+	return p != nil && p.BaseURL != "" && len(p.Models) > 0
+}
+
+// steps — моделі одного провайдера по черзі; company — для оцінки компаній.
+func (c Config) steps(group string, company bool) []aiStep {
+	if !c.usable(group) {
+		return nil
+	}
+	var models []string
+	switch group {
+	case "gemini":
+		models = append([]string{c.GeminiModel}, c.GeminiFallback...)
+		if company {
+			models = append([]string{c.CompanyModel}, c.CompanyFallback...)
+		}
+	case "anthropic":
+		models = []string{c.AnthropicModel}
+	default:
+		p := c.custom(group)
+		models = p.Models
+		if company && len(p.CompanyModels) > 0 {
+			models = p.CompanyModels
+		}
+	}
+	var steps []aiStep
+	seen := map[string]bool{}
+	for _, m := range models {
+		if !seen[m] {
+			seen[m] = true
+			steps = append(steps, aiStep{group, m})
+		}
+	}
+	return steps
+}
+
+// chain — моделі увімкнених провайдерів за пріоритетом, у кожного його моделі по черзі
+// (у кожної моделі Gemini і безкоштовних моделей свій ліміт). lite — дешевші моделі
+// (COMPANY_MODEL у Gemini, «для оцінки компаній» у своїх).
+func (c Config) chain(items []ChainItem, lite bool) []aiStep {
+	var steps []aiStep
+	for _, it := range items {
+		if it.On {
+			steps = append(steps, c.steps(it.ID, lite)...)
+		}
+	}
+	return steps
+}
+
+// aiChain — моделі для CV.
+func (c Config) aiChain() []aiStep { return c.chain(c.cvOrder(), false) }
+
+// cvLiteChain — для простих задач з CV (розбір у форму): ті самі провайдери, що й для CV,
+// бо це персональні дані, але дешевші моделі, щоб не витрачати ліміт моделей CV.
+func (c Config) cvLiteChain() []aiStep { return c.chain(c.cvOrder(), true) }
 
 // aiFallbacks — назви запасних моделей для інтерфейсу.
 func (c Config) aiFallbacks() []string {
@@ -191,26 +282,9 @@ func (c Config) aiFallbacks() []string {
 	return out
 }
 
-// companyChain — моделі для оцінки компаній: COMPANY_MODEL і COMPANY_FALLBACK_MODELS,
-// а Claude — лише якщо Gemini недоступний. Основні моделі CV тут не витрачаємо.
-func (c Config) companyChain() []aiStep {
-	if c.AIProvider == "" {
-		return nil
-	}
-	if c.GeminiKey == "" {
-		return c.aiChain()
-	}
-	steps := []aiStep{{"gemini", c.CompanyModel}}
-	for _, m := range c.CompanyFallback {
-		if m != c.CompanyModel {
-			steps = append(steps, aiStep{"gemini", m})
-		}
-	}
-	if c.AnthropicKey != "" {
-		steps = append(steps, aiStep{"anthropic", c.AnthropicModel})
-	}
-	return steps
-}
+// companyChain — моделі для оцінки компаній (лише публічні дані DOU): свої провайдери
+// й дешевші моделі, щоб не витрачати ліміт моделей CV.
+func (c Config) companyChain() []aiStep { return c.chain(c.companyOrder(), true) }
 
 func envInt(key string, def, min, max int) int {
 	n, err := strconv.Atoi(os.Getenv(key))
@@ -236,13 +310,10 @@ func splitList(s string) []string {
 	return out
 }
 
-// aiModel — назва моделі активного провайдера (для інтерфейсу й логів).
+// aiModel — назва основної моделі (для інтерфейсу й логів).
 func (c Config) aiModel() string {
-	switch c.AIProvider {
-	case "gemini":
-		return c.GeminiModel
-	case "anthropic":
-		return c.AnthropicModel
+	if ch := c.aiChain(); len(ch) > 0 {
+		return ch[0].Model
 	}
 	return ""
 }
