@@ -6,7 +6,7 @@ import { ICheck, IChevronDown, IChevronRight, IKey, IPlus, ITrash } from '../ico
 /** «Налаштування»: ключі API, моделі й усі промпти агента. */
 export default function SettingsPage() {
   return (
-    <div className="page settings" style={{ maxWidth: 1100 }}>
+    <div className="page settings">
       <AISection />
       <PromptsSection />
     </div>

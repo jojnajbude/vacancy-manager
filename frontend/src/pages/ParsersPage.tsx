@@ -47,7 +47,7 @@ export default function ParsersPage() {
   }
 
   return (
-    <div className="page" style={{ maxWidth: 1100 }}>
+    <div className="page">
       <div className="grid2" style={{ marginBottom: 20 }}>
         <section className="panel">
           <h2>Парсери</h2>
