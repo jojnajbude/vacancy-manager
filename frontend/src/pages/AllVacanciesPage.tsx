@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { api, LEVEL_LABEL, SOURCE_LABEL, STATUS_LABEL, type Vacancy } from '../api'
+import { api, LEVEL_LABEL, SOURCE_LABEL, STATUS_LABEL, vacancySources, type Vacancy } from '../api'
 import { useStore } from '../store'
 import { IExternal, ISend } from '../icons'
 import { ago, formatText, levelText, locationText } from '../util'
@@ -58,7 +58,7 @@ export default function AllVacanciesPage() {
     const needle = q.trim().toLowerCase()
     const minTime = age ? Date.now() - Number(age) * 86_400_000 : 0
     const out = scope.filter((v) => {
-      if (source && v.source !== source) return false
+      if (source && !vacancySources(v).some((s) => s.source === source)) return false
       if (level && !v.level.split('/').includes(level)) return false
       if (format === 'remote' && !v.remote) return false
       if (format === 'office' && !v.office) return false
@@ -78,7 +78,7 @@ export default function AllVacanciesPage() {
 
   const sources = useMemo(() => {
     const m = new Map<string, number>()
-    for (const v of scope) m.set(v.source, (m.get(v.source) ?? 0) + 1)
+    for (const v of scope) for (const s of vacancySources(v)) m.set(s.source, (m.get(s.source) ?? 0) + 1)
     return [...m.entries()].sort((a, b) => b[1] - a[1])
   }, [scope])
 
@@ -152,7 +152,10 @@ export default function AllVacanciesPage() {
           {rows.slice(0, limit).map((v) => (
             <tr key={v.id} className={OPEN_STATUSES.has(v.status) ? '' : 'done'}>
               <td className="muted nowrap" title={when(v)}>{ago(when(v))}</td>
-              <td><span className={`src ${v.source}`}>{SOURCE_LABEL[v.source] ?? v.source}</span></td>
+              <td><div className="srcs-cell">{vacancySources(v).map((s) => (
+                <a key={s.source} className={`src ${s.source}`} href={s.url || undefined} target="_blank" rel="noreferrer"
+                  title={s.count > 1 ? `Опубліковано ${s.count} рази (різні міста)` : 'Відкрити на сайті'}>{SOURCE_LABEL[s.source] ?? s.source}{s.count > 1 ? ` ×${s.count}` : ''}</a>
+              ))}</div></td>
               <td className="clickable strong" onClick={() => setOpenId(v.id)}>
                 {v.company || '—'}
                 {v.company_score != null && (
@@ -166,7 +169,7 @@ export default function AllVacanciesPage() {
               </td>
               <td className="nowrap">{levelText(v.level)}</td>
               <td className="muted small loc" title={locationText(v)}>{[formatText(v), locationText(v)].filter(Boolean).join(' · ')}</td>
-              <td className="nowrap">{v.salary}</td>
+              <td className="salary">{v.salary}</td>
               <td><span className={`status ${v.status}`}>{STATUS_LABEL[v.status]}</span></td>
               <td className="nowrap actions">
                 {(v.status === 'new' || v.status === 'not_interested') && (

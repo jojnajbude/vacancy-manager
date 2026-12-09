@@ -131,7 +131,7 @@ func openDB(dataDir string) (*sql.DB, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1) // SQLite: один писач — без "database is locked"
-	if _, err := db.Exec(schema); err != nil {
+	if _, err := db.Exec(schema + vacancyLinksSchema); err != nil {
 		return nil, fmt.Errorf("schema: %w", err)
 	}
 	// Підсумок запуску по джерелах (JSON) — з'явився разом із новими сайтами.

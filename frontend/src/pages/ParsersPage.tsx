@@ -120,10 +120,12 @@ export default function ParsersPage() {
                 <Fragment key={r.id}>
                   <tr>
                     <td>{dateTime(r.started_at)}</td>
-                    <td className="muted">{dur !== null ? `${dur} с` : '…'}</td>
+                    <td className="muted">{r.log.startsWith('Перервано') ? '—' : dur !== null ? `${dur} с` : '…'}</td>
                     <td className="muted">{trigLabel(r.trigger)}</td>
                     <td>{!r.finished_at ? <span className="status">працює</span>
-                      : r.ok ? <span className="status interview">ок</span> : <span className="status rejected">помилка</span>}</td>
+                      : r.ok ? <span className="status interview">ок</span>
+                      : r.log.startsWith('Перервано') ? <span className="status archive" title="Бекенд зупинили посеред запуску">перервано</span>
+                      : <span className="status rejected">помилка</span>}</td>
                     <td>{r.found}</td>
                     <td><b>{r.inserted}</b></td>
                     <td><button className="btn ghost sm" onClick={() => setOpenLog(openLog === r.id ? null : r.id)}>Лог</button></td>

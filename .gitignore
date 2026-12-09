@@ -1,10 +1,47 @@
+# ===== Персональні дані: ніколи не комітити =====
+# Ключі й локальні налаштування (шаблон .env.example лишається в репозиторії)
 .env
+.env.*
+!.env.example
+
+# Уся робоча папка: база (вакансії, CV-профіль, ключі ШІ в settings),
+# завантажені CV і листи (data/uploads), резервні копії бази (data/backups)
 data/
+
+# Бази й копії баз, якщо опиняться поза data/
+*.db
+*.db-shm
+*.db-wal
+*.db-journal
+*.sqlite
+*.sqlite3
+*.bak
+
+# Резюме, листи й експорти, які можна випадково покласти в проєкт
+/*.pdf
+/*.docx
+/*.doc
+*.csv
+uploads/
+backups/
+
+# Логи (можуть містити тексти вакансій, відповіді ШІ й частини запитів)
+*.log
+logs/
+
+# Локальні налаштування Claude Code
+.claude/settings.local.json
+
+# ===== Збірка й залежності =====
 bin/
 frontend/node_modules/
 frontend/dist/
 parsers/.venv/
 __pycache__/
 *.pyc
-.DS_Store
 *.tsbuildinfo
+
+# ===== Система й редактори =====
+.DS_Store
+.idea/
+.vscode/

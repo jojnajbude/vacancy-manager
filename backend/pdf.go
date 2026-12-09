@@ -40,7 +40,7 @@ func findChrome() string {
 	return ""
 }
 
-var errNoChrome = errors.New("не знайдено Chrome для створення PDF (вкажи шлях у CHROME_PATH у .env)")
+var errNoChrome = errors.New("не знайдено Chrome для створення PDF (вкажи шлях у CHROME_PATH у файлі .env)")
 
 func htmlToPDF(ctx context.Context, html string) ([]byte, error) {
 	chrome := findChrome()

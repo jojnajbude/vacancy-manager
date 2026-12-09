@@ -36,8 +36,14 @@ var douCompanyRe = regexp.MustCompile(`jobs\.dou\.ua/companies/([\w.-]+)`)
 
 // companyKey — ключ компанії вакансії; "" — джерело не підтримується.
 func companyKey(v *Vacancy) string {
-	if m := douCompanyRe.FindStringSubmatch(v.URL); m != nil {
-		return "dou:" + strings.ToLower(m[1])
+	urls := []string{v.URL}
+	for _, l := range v.Links {
+		urls = append(urls, l.URL)
+	}
+	for _, u := range urls {
+		if m := douCompanyRe.FindStringSubmatch(u); m != nil {
+			return "dou:" + strings.ToLower(m[1])
+		}
 	}
 	return ""
 }
@@ -189,7 +195,7 @@ func (a *App) handleRateCompany(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if a.ai().AIProvider == "" {
-		writeJSONStatus(w, http.StatusPreconditionFailed, map[string]string{"error": "Агент вимкнений: додай GEMINI_API_KEY у файл .env і перезапусти бекенд"})
+		writeJSONStatus(w, http.StatusPreconditionFailed, map[string]string{"error": "Агент вимкнений: додай ключ Gemini або Claude на сторінці «Налаштування»"})
 		return
 	}
 	v, err := a.getVacancy(id)

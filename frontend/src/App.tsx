@@ -80,7 +80,7 @@ function Shell({ children, search }: { children: ReactNode; search?: boolean }) 
         <a className="new-count" href="/feed" onClick={(e) => { e.preventDefault(); nav('/feed') }}>
           {stats?.new_matching ?? 0} нових
         </a>
-        <button className="btn primary" style={{ height: 48, padding: '0 24px' }} onClick={() => nav('/feed')}>
+        <button className="btn primary cta" onClick={() => nav('/feed')}>
           Відгукнутися <IChevronRight />
         </button>
       </header>

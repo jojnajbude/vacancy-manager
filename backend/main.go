@@ -272,10 +272,16 @@ func main() {
 			log.Fatal(err)
 		}
 	}()
-	app.sched.Start(ctx, !cfg.DisableParsers)
 	if err := app.tailorQ.Start(ctx); err != nil {
 		log.Fatalf("tailor queue: %v", err)
 	}
+	// Дублі, що лежать у базі з часів до vacancy_links, — до першого запуску парсерів.
+	if n, err := mergeDuplicateVacancies(db); err != nil {
+		log.Printf("dedupe: %v", err)
+	} else if n > 0 {
+		log.Printf("dedupe: %d duplicate vacancies merged into vacancy_links", n)
+	}
+	app.sched.Start(ctx, !cfg.DisableParsers)
 	if cfg.DisableParsers {
 		log.Printf("Автозапуск парсерів вимкнено (DISABLE_PARSERS=1), доступний ручний запуск")
 	} else {

@@ -137,6 +137,8 @@ input, textarea, select { font: inherit; color: var(--text); }
 .col-h { display: flex; align-items: center; gap: 8px; font-size: 11px; font-weight: 800; text-transform: uppercase; padding: 4px 8px 12px; }
 .col-h .cnt { background: var(--card); color: var(--muted); border-radius: 10px; padding: 1px 7px; font-size: 10px; }
 .col-body { overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 0 2px; min-height: 60px; }
+/* Картки не стискаються під висоту колонки: колонка гортається, а не обрізає низ картки */
+.col-body > * { flex-shrink: 0; }
 .card {
   background: var(--card); border: 1px solid transparent; border-radius: 6px; padding: 14px 16px; cursor: pointer;
   min-height: 78px; transition: background .1s;
@@ -457,14 +459,12 @@ pre.log { background: #100d17; border-radius: 8px; padding: 12px; font-size: 12p
 .status.shortlist { background: #3a2d63; color: var(--accent-soft); }
 .status.not_interested { background: #2a2532; color: var(--muted); }
 .tbl-wrap { overflow-x: auto; }
+.srcs-cell { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+a.src:hover { filter: brightness(1.2); }
 .allv .tbl th { top: 0; }
 .allv .tbl td.loc { max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .allv .tbl td.title { max-width: 320px; }
 .allv .off-filter { font-size: 11px; color: var(--muted); margin-top: 2px; }
-@media (max-width: 1180px) {
-  .nav a svg { display: none; }
-  .nav a { padding: 7px 9px; }
-}
 
 /* Форма-конструктор CV */
 .cvb-hint { background: #2a2140; border: 1px solid #4a3a6c; border-radius: 8px; padding: 10px 12px; font-size: 13px; margin-bottom: 10px; }
@@ -495,3 +495,61 @@ select.select, select.select.status {
 }
 .tbl select.select { padding-right: 26px; background-position: right 8px center; background-size: 10px; }
 select.select option { background: var(--bg-2); color: var(--text); }
+
+/* ---------- Адаптивність: ноутбуки (MacBook 1280–1512) і вужчі вікна ---------- */
+.topbar .cta { height: 48px; padding: 0 24px; }
+.topbar h1, .topbar .tq, .topbar .icon-btn, .topbar .new-count, .topbar .cta { flex-shrink: 0; }
+/* Навігація стискається першою і гортається, а не виштовхує кнопки за край */
+.nav { min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.nav::-webkit-scrollbar { display: none; }
+.tq-count, .lbl-short { display: none; }
+.tabs button { white-space: nowrap; }
+.allv .tbl td.title { min-width: 220px; }
+.allv .tbl td.strong { white-space: normal; min-width: 120px; max-width: 220px; }
+.allv .tbl td.salary { min-width: 110px; max-width: 180px; }
+
+@media (max-width: 1500px) {
+  .topbar { gap: 16px; padding: 0 20px; }
+  .topbar .cta { height: 40px; padding: 0 16px; }
+  .topbar .new-count { font-size: 15px; }
+  .page { padding: 20px 20px 60px; }
+  .sidebar { width: 240px; padding: 16px 14px 16px 20px; }
+  .board { gap: 12px; padding: 16px; }
+  .col { width: 280px; }
+  .feed-top { gap: 14px; }
+  .feed-wrap { gap: 28px; padding: 24px 32px 140px; }
+  .feed-side { width: 320px; }
+  .today .t { font-size: 13px; }
+  .allv .tbl td.loc { max-width: 160px; }
+  .allv .tbl td.salary { max-width: 150px; }
+  .allv .tbl td.title { min-width: 200px; }
+}
+@media (max-width: 1360px) {
+  .nav { gap: 2px; }
+  .nav a svg { display: none; }
+  .nav a { padding: 7px 9px; }
+  .topbar h1 { font-size: 21px; }
+  .feed-top .hint { display: none; }
+  .tabs { gap: 14px; }
+}
+@media (max-width: 1200px) {
+  .topbar { gap: 10px; padding: 0 16px; }
+  .topbar .vsep { display: none; }
+  .tq-btn .tq-label { display: none; }
+  .tq-btn .tq-count { display: inline; }
+  .feed-top .lbl-long { display: none; }
+  .feed-top .lbl-short { display: inline; }
+  .feed-top h1 { display: none; }
+  .feed-wrap { padding: 20px 20px 140px; }
+  .feed-side { width: 280px; }
+  .sidebar { width: 226px; padding: 14px 12px 14px 16px; }
+  .side-action { padding: 10px; }
+  .col { width: 264px; }
+  .grid2 { gap: 14px; }
+}
+@media (max-width: 1000px) {
+  .grid2 { grid-template-columns: 1fr; }
+  .feed-wrap { flex-direction: column; }
+  .feed-side { width: auto; }
+  .sidebar { display: none; }
+}

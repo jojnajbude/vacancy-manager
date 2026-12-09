@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { api, SOURCE_LABEL, STATUS_LABEL, type Contact, type Doc, type Status, type VacancyDetail } from '../api'
+import { api, SOURCE_LABEL, vacancySources, STATUS_LABEL, type Contact, type Doc, type Status, type VacancyDetail } from '../api'
 import { useStore } from '../store'
 import { IExternal, ISparkle, IStar, ITrash, IX } from '../icons'
 import { dateTime, formatText, levelText, locationText } from '../util'
@@ -76,7 +76,7 @@ export default function VacancyDrawer({ id, onClose }: { id: number; onClose: ()
       <aside className="drawer">
         <div className="drawer-h">
           <div className="grow">
-            <div className="small muted">{v.company || '—'} · {SOURCE_LABEL[v.source] ?? v.source}</div>
+            <div className="small muted">{v.company || '—'} · {vacancySources(v).map((s) => SOURCE_LABEL[s.source] ?? s.source).join(', ')}</div>
             <h2>{v.title}</h2>
           </div>
           <button className="icon-btn" title={v.starred ? 'Прибрати із збережених' : 'Зберегти'} onClick={() => patch({ starred: !v.starred })}>
@@ -87,7 +87,11 @@ export default function VacancyDrawer({ id, onClose }: { id: number; onClose: ()
         <div className="drawer-b">
           {loc && <p className="muted" style={{ marginTop: 0 }}>{loc}</p>}
           <div className="row wrap" style={{ marginBottom: 22 }}>
-            {v.url && <a className="btn sm" href={v.url} target="_blank" rel="noreferrer">Оригінал вакансії <IExternal size={14} /></a>}
+            {vacancySources(v).length > 1
+              ? vacancySources(v).map((s) => s.url && (
+                <a key={s.source} className="btn sm" href={s.url} target="_blank" rel="noreferrer" title="Та сама вакансія на іншому сайті: обери, куди подаватися">
+                  {SOURCE_LABEL[s.source] ?? s.source}{s.count > 1 ? ` ×${s.count}` : ''} <IExternal size={14} /></a>))
+              : v.url && <a className="btn sm" href={v.url} target="_blank" rel="noreferrer">Оригінал вакансії <IExternal size={14} /></a>}
             <select className="select" style={{ width: 'auto' }} value={v.status} onChange={(e) => patch({ status: e.target.value as Status })}>
               {STATUSES.map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
             </select>

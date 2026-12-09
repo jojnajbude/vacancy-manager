@@ -66,7 +66,7 @@ func (a *App) rateCompany(ctx context.Context, key string) (string, error) {
 // failed — компанії з помилкою; err — коли не вдалося нічого (модель не відповіла).
 func (a *App) rateCompanies(ctx context.Context, keys []string) (map[string]error, string, error) {
 	if a.ai().AIProvider == "" {
-		return nil, "", errors.New("Агент вимкнений: додай GEMINI_API_KEY у файл .env і перезапусти бекенд")
+		return nil, "", errors.New("Агент вимкнений: додай ключ Gemini або Claude на сторінці «Налаштування»")
 	}
 	failed := map[string]error{}
 	var sections []string

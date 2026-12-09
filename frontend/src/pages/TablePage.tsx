@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useLocation } from 'react-router-dom'
-import { api, BOARD_COLUMNS, SOURCE_LABEL, STATUS_LABEL, type Status, type Vacancy } from '../api'
+import { api, BOARD_COLUMNS, SOURCE_LABEL, vacancySources, STATUS_LABEL, type Status, type Vacancy } from '../api'
 import { useStore } from '../store'
 import { IExternal } from '../icons'
 import { ddmm } from '../util'
@@ -38,7 +38,7 @@ export default function TablePage() {
     const head = ['Компанія', 'Посада', 'Стадія', 'Подався', 'CV', 'Супровідний', 'Контакти', 'Джерело', 'Посилання', 'Нотатки']
     const esc = (s: string | number) => `"${String(s).replace(/"/g, '""')}"`
     const lines = rows.map((v) => [v.company, v.title, STATUS_LABEL[v.status], ddmm(v.applied_at), v.resume_title, v.cover_letter_title,
-      v.contacts_count, SOURCE_LABEL[v.source] ?? v.source, v.url, v.notes].map(esc).join(','))
+      v.contacts_count, vacancySources(v).map((s) => SOURCE_LABEL[s.source] ?? s.source).join(' / '), v.url, v.notes].map(esc).join(','))
     const blob = new Blob(['﻿' + [head.map(esc).join(','), ...lines].join('\n')], { type: 'text/csv;charset=utf-8' })
     const a = document.createElement('a')
     a.href = URL.createObjectURL(blob)
@@ -84,7 +84,7 @@ export default function TablePage() {
               <td className={v.resume_title ? '' : 'dim'}>{v.resume_title || '—'}</td>
               <td className={v.cover_letter_title ? '' : 'dim'}>{v.cover_letter_title || '—'}</td>
               <td className={v.contacts_count ? '' : 'dim'}>{v.contacts_count || '—'}</td>
-              <td className="muted">{SOURCE_LABEL[v.source] ?? v.source}</td>
+              <td className="muted">{vacancySources(v).map((s) => SOURCE_LABEL[s.source] ?? s.source).join(', ')}</td>
               <td>{v.url && <a className="btn ghost sm icon" href={v.url} target="_blank" rel="noreferrer" title="Оригінал"><IExternal size={14} /></a>}</td>
             </tr>
           ))}

@@ -42,7 +42,7 @@ export default function TailorQueue() {
     <div className="tq" ref={ref}>
       <button className={`tq-btn ${active ? 'busy' : ''}`} onClick={() => setOpen(!open)} title="Черга агента: адаптації CV й оцінки компаній">
         <IBot size={16} />
-        {active ? `Агент: ${active}` : 'Агент'}
+        <span className="tq-label">{active ? `Агент: ${active}` : 'Агент'}</span>{active ? <span className="tq-count">{active}</span> : null}
         {failed > 0 && <span className="tq-err">{failed}</span>}
       </button>
       {open && (

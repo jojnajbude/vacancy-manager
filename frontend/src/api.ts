@@ -2,6 +2,19 @@ export type Status =
   | 'new' | 'not_interested' | 'shortlist' | 'applied' | 'followup' | 'test'
   | 'interview' | 'rejected' | 'offer' | 'archive'
 
+export interface VacancyLink { source: string; url: string; salary: string }
+
+/** Джерела вакансії без повторів: основне першим, далі інші сайти. url — перша публікація, count — скільки їх на сайті. */
+export function vacancySources(v: Pick<Vacancy, 'source' | 'url' | 'salary' | 'links'>): { source: string; url: string; count: number }[] {
+  const out: { source: string; url: string; count: number }[] = []
+  for (const p of [{ source: v.source, url: v.url, salary: v.salary }, ...(v.links ?? [])]) {
+    const have = out.find((o) => o.source === p.source)
+    if (have) { have.count++; if (!have.url) have.url = p.url }
+    else out.push({ source: p.source, url: p.url, count: 1 })
+  }
+  return out
+}
+
 export interface Vacancy {
   id: number
   source: string
@@ -34,6 +47,8 @@ export interface Vacancy {
   cover_letter_title: string
   contacts_count: number
   has_tailored_cv: boolean
+  /** Інші публікації тієї самої вакансії: інші сайти або інші міста того самого сайту */
+  links?: VacancyLink[]
   matches?: boolean // лише в api.allVacancies: проходить фільтр стрічки
   company_score?: number | null // лише в api.allVacancies
 }

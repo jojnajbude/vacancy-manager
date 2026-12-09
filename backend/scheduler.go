@@ -32,7 +32,19 @@ func newScheduler(a *App) *Scheduler {
 }
 
 // auto=false (DISABLE_PARSERS=1) — лише ручні запуски з інтерфейсу.
+// interruptedMark — початок логу запуску, який обірвався разом із бекендом.
+const interruptedMark = "Перервано: бекенд зупинили посеред запуску, результат не записався."
+
 func (s *Scheduler) Start(ctx context.Context, auto bool) {
+	// Запуск, що йшов, коли бекенд зупинили, назавжди лишився б «працює»:
+	// процес парсера помер разом із бекендом, тож закриваємо такі записи.
+	if res, err := s.app.db.Exec(`UPDATE parser_runs SET finished_at = started_at, ok = 0,
+			log = ? || CASE WHEN log <> '' THEN char(10) || char(10) || log ELSE '' END
+		WHERE finished_at = ''`, interruptedMark); err == nil {
+		if n, _ := res.RowsAffected(); n > 0 {
+			log.Printf("parser runs: %d interrupted run(s) closed", n)
+		}
+	}
 	go func() {
 		// Якщо з останнього запуску минуло більше інтервалу — парсимо одразу після старту.
 		if last := s.app.lastRunTime(); auto && (last == "" || olderThan(last, s.app.cfg.ParseInterval)) {

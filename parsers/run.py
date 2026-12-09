@@ -93,7 +93,7 @@ def main() -> int:
         total_inserted += res.get("inserted", 0)
         per_source[name]["inserted"] = res.get("inserted", 0)
         dup = res.get("duplicates", 0)
-        log(f"[{name}] знайдено {len(vacancies)}, нових {res.get('inserted', 0)}" + (f", дублів з інших сайтів {dup}" if dup else ""))
+        log(f"[{name}] знайдено {len(vacancies)}, нових {res.get('inserted', 0)}" + (f", ще публікацій наявних вакансій (додано посиланням) {dup}" if dup else ""))
 
     if args.dry_run:
         for name, items in dump.items():

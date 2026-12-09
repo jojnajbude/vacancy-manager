@@ -85,7 +85,7 @@ type sourceRunStat struct {
 // GET /api/parsers/sources — джерела, скільки вакансій із кожного в базі й підсумок останнього запуску.
 func (a *App) handleParserSources(w http.ResponseWriter, r *http.Request) {
 	counts := map[string]int{}
-	if rows, err := a.db.Query(`SELECT source, COUNT(*) FROM vacancies GROUP BY source`); err == nil {
+	if rows, err := a.db.Query(`SELECT source, COUNT(*) FROM (SELECT source FROM vacancies UNION ALL SELECT source FROM vacancy_links) GROUP BY source`); err == nil {
 		for rows.Next() {
 			var s string
 			var n int

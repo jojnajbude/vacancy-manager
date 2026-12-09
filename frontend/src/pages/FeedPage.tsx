@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { api, SOURCE_LABEL, type Doc, type Vacancy } from '../api'
+import { api, SOURCE_LABEL, vacancySources, type Doc, type Vacancy } from '../api'
 import { useStore } from '../store'
 import {
   IBars, IBuilding, ICalendar, ICheck, IChevronLeft, IChevronRight, IExternal, IFile, IFilter, IMonitor, IPin, IPlus,
@@ -182,7 +182,7 @@ export default function FeedPage() {
           ))}
         </div>
         <button className="btn sm ghost" title="Таблиця всіх вакансій з парсерів: джерело, дата, зарплата, фільтри" onClick={() => nav('/vacancies')}>
-          <IBars size={15} />Усі вакансії
+          <IBars size={15} /><span className="lbl-long">Усі вакансії</span>
         </button>
         <button className="icon-btn" title="Фільтр" onClick={() => setFilterOpen(true)}><IFilter size={18} /></button>
         <div className="grow" />
@@ -193,8 +193,8 @@ export default function FeedPage() {
           </>
         )}
         <TailorQueue />
-        <button className="btn dark" disabled={!v || !!queued} onClick={tailor}>
-          <ISparkle />{queued ? (queued.job.status === 'running' ? 'Агент пише…' : `У черзі (${queued.place})`) : 'Адаптувати під цю вакансію'}
+        <button className="btn dark" title="Адаптувати CV і лист під цю вакансію" disabled={!v || !!queued} onClick={tailor}>
+          <ISparkle />{queued ? (queued.job.status === 'running' ? 'Агент пише…' : `У черзі (${queued.place})`) : <><span className="lbl-long">Адаптувати під цю вакансію</span><span className="lbl-short">Адаптувати</span></>}
         </button>
       </header>
 
@@ -231,7 +231,10 @@ export default function FeedPage() {
               {v.level && <><i className="sep" /><span><IBars size={14} />{levelText(v.level)}</span></>}
               <i className="sep" /><span><ICalendar size={14} />{ago(v.published_at || v.found_at)}</span>
               {v.salary && <><i className="sep" /><span>💰 {v.salary}</span></>}
-              <i className="sep" /><a href={v.url} target="_blank" rel="noreferrer">{SOURCE_LABEL[v.source] ?? v.source} <IExternal size={12} /></a>
+              {vacancySources(v).map((s) => (
+                <Fragment key={s.source}><i className="sep" /><a href={s.url} target="_blank" rel="noreferrer" title={s.count > 1 ? `Опубліковано ${s.count} рази (різні міста)` : 'Відкрити на сайті'}>
+                  {SOURCE_LABEL[s.source] ?? s.source}{s.count > 1 ? ` ×${s.count}` : ''} <IExternal size={12} /></a></Fragment>
+              ))}
             </div>
 
             {v.skills.length > 0 && (

@@ -48,6 +48,8 @@ type Vacancy struct {
 	CompanyScore  *float64 `json:"company_score,omitempty"` // оцінка компанії 0–10, якщо є
 	ContactsCount int      `json:"contacts_count"`
 	HasTailoredCV bool     `json:"has_tailored_cv"` // агент уже написав CV під цю вакансію
+	// Інші публікації тієї самої вакансії (інші сайти або інші міста того самого сайту).
+	Links []VacancyLink `json:"links"`
 }
 
 const vacancyCols = `v.id, v.source, v.external_id, v.url, v.title, v.company, v.specialization, v.level,
@@ -56,7 +58,9 @@ const vacancyCols = `v.id, v.source, v.external_id, v.url, v.title, v.company, v
 	v.applied_at, v.updated_at,
 	COALESCE(r.title, ''), COALESCE(c.title, ''),
 	(SELECT COUNT(*) FROM contacts ct WHERE ct.vacancy_id = v.id),
-	EXISTS(SELECT 1 FROM documents td WHERE td.vacancy_id = v.id AND td.kind = 'cv')`
+	EXISTS(SELECT 1 FROM documents td WHERE td.vacancy_id = v.id AND td.kind = 'cv'),
+	COALESCE((SELECT json_group_array(json_object('source', l.source, 'url', l.url, 'salary', l.salary))
+		FROM vacancy_links l WHERE l.vacancy_id = v.id), '[]')`
 
 const vacancyFrom = ` FROM vacancies v
 	LEFT JOIN documents r ON r.id = v.resume_id
@@ -66,17 +70,21 @@ type scanner interface{ Scan(dest ...any) error }
 
 func scanVacancy(s scanner) (*Vacancy, error) {
 	var v Vacancy
-	var cities, skills string
+	var cities, skills, links string
 	var resumeID, coverID sql.NullInt64
 	err := s.Scan(&v.ID, &v.Source, &v.ExternalID, &v.URL, &v.Title, &v.Company, &v.Specialization, &v.Level,
 		&v.Remote, &v.Office, &cities, &v.Country, &v.Salary, &skills, &v.Description, &v.Experience, &v.English,
 		&v.PublishedAt, &v.FoundAt, &v.Status, &v.Starred, &v.Manual, &v.Notes, &resumeID, &coverID,
-		&v.AppliedAt, &v.UpdatedAt, &v.ResumeTitle, &v.CoverLetterTitle, &v.ContactsCount, &v.HasTailoredCV)
+		&v.AppliedAt, &v.UpdatedAt, &v.ResumeTitle, &v.CoverLetterTitle, &v.ContactsCount, &v.HasTailoredCV, &links)
 	if err != nil {
 		return nil, err
 	}
 	_ = json.Unmarshal([]byte(cities), &v.Cities)
 	_ = json.Unmarshal([]byte(skills), &v.Skills)
+	_ = json.Unmarshal([]byte(links), &v.Links)
+	if v.Links == nil {
+		v.Links = []VacancyLink{}
+	}
 	if v.Cities == nil {
 		v.Cities = []string{}
 	}
@@ -458,14 +466,35 @@ func (a *App) handleIngest(w http.ResponseWriter, r *http.Request) {
 		skills, _ := json.Marshal(nonNil(iv.Skills))
 		var exists int
 		_ = a.db.QueryRow(`SELECT COUNT(*) FROM vacancies WHERE source = ? AND external_id = ?`, req.Source, iv.ExternalID).Scan(&exists)
-		// Та сама вакансія з іншого сайту (компанія + назва за останні 60 днів) — не дублюємо.
-		if exists == 0 && strings.TrimSpace(iv.Company) != "" {
-			var dup int
-			_ = a.db.QueryRow(`SELECT COUNT(*) FROM vacancies WHERE source <> ? AND lower(trim(company)) = lower(trim(?))
-				AND lower(trim(title)) = lower(trim(?)) AND found_at >= strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-60 days')`,
-				req.Source, iv.Company, iv.Title).Scan(&dup)
-			if dup > 0 {
-				duplicates++
+		if exists == 0 {
+			// Уже відома як додаткова публікація — оновлюємо посилання; або та сама вакансія
+			// (компанія + назва за 60 днів) з іншого сайту чи іншого міста — дописуємо до неї.
+			var target int64
+			_ = a.db.QueryRow(`SELECT vacancy_id FROM vacancy_links WHERE source = ? AND external_id = ?`, req.Source, iv.ExternalID).Scan(&target)
+			isNewLink := target == 0
+			if target == 0 {
+				target = findSameVacancy(a.db, iv.Company, iv.Title)
+			}
+			if target != 0 {
+				tx, err := a.db.Begin()
+				if err != nil {
+					httpError(w, err)
+					return
+				}
+				if err := absorbInto(tx, target, req.Source, iv.ExternalID, iv.URL, iv.Salary, iv.Cities, iv.Remote, iv.Office); err != nil {
+					tx.Rollback()
+					httpError(w, err)
+					return
+				}
+				if err := tx.Commit(); err != nil {
+					httpError(w, err)
+					return
+				}
+				if isNewLink {
+					duplicates++
+				} else {
+					updated++
+				}
 				continue
 			}
 		}
@@ -500,7 +529,9 @@ func (a *App) handleIngest(w http.ResponseWriter, r *http.Request) {
 
 // GET /api/ingest/known?source=djinni — щоб парсер не тягнув сторінки вже відомих вакансій.
 func (a *App) handleKnownIDs(w http.ResponseWriter, r *http.Request) {
-	rows, err := a.db.Query(`SELECT external_id FROM vacancies WHERE source = ? AND company <> ''`, r.URL.Query().Get("source"))
+	src := r.URL.Query().Get("source")
+	rows, err := a.db.Query(`SELECT external_id FROM vacancies WHERE source = ? AND company <> ''
+		UNION SELECT external_id FROM vacancy_links WHERE source = ?`, src, src)
 	if err != nil {
 		httpError(w, err)
 		return

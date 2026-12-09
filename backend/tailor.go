@@ -16,7 +16,7 @@ import (
 
 // Агент адаптації: бере оригінальне CV і опис вакансії, повертає
 // резюме під вакансію (щоб пройти первинну фільтрацію) і супровідний лист.
-// Працює, якщо в .env задано GEMINI_API_KEY або ANTHROPIC_API_KEY (див. AI_PROVIDER).
+// Працює, якщо на сторінці «Налаштування» задано ключ Gemini або Claude.
 
 var tagRe = regexp.MustCompile(`<[^>]+>`)
 
@@ -30,7 +30,7 @@ func stripHTML(s string) string {
 // tailorPrecheck — чи можна взагалі адаптувати: агент увімкнений і є оригінальне CV з текстом.
 func (a *App) tailorPrecheck() string {
 	if a.ai().AIProvider == "" {
-		return "Агент вимкнений: додай GEMINI_API_KEY у файл .env і перезапусти бекенд"
+		return "Агент вимкнений: додай ключ Gemini або Claude на сторінці «Налаштування»"
 	}
 	cvs, err := a.listDocuments(`kind = 'cv' AND original = 1`)
 	if err != nil || len(cvs) == 0 || strings.TrimSpace(cvs[0].Content) == "" {
@@ -107,7 +107,7 @@ func (a *App) callAI(ctx context.Context, system, user string) (string, string, 
 // callChain — те саме для довільного ланцюжка моделей і ліміту вихідних токенів.
 func (a *App) callChain(ctx context.Context, chain []aiStep, system, user string, maxTokens int) (string, string, error) {
 	if len(chain) == 0 {
-		return "", "", errors.New("Агент вимкнений: додай GEMINI_API_KEY у файл .env і перезапусти бекенд")
+		return "", "", errors.New("Агент вимкнений: додай ключ Gemini або Claude на сторінці «Налаштування»")
 	}
 	var errs []string
 	for i, step := range chain {
