@@ -1,3 +1,4 @@
+import { vacancyLinkClick } from '../vacancyTab'
 import { useEffect, useMemo, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { api, LEVEL_LABEL, SOURCE_LABEL, STATUS_LABEL, vacancySources, type Vacancy } from '../api'
@@ -154,6 +155,7 @@ export default function AllVacanciesPage() {
               <td className="muted nowrap" title={when(v)}>{ago(when(v))}</td>
               <td><div className="srcs-cell">{vacancySources(v).map((s) => (
                 <a key={s.source} className={`src ${s.source}`} href={s.url || undefined} target="_blank" rel="noreferrer"
+                  onClick={s.url ? vacancyLinkClick({ id: v.id, title: v.title, company: v.company, url: s.url }) : undefined}
                   title={s.count > 1 ? `Опубліковано ${s.count} рази (різні міста)` : 'Відкрити на сайті'}>{SOURCE_LABEL[s.source] ?? s.source}{s.count > 1 ? ` ×${s.count}` : ''}</a>
               ))}</div></td>
               <td className="clickable strong" onClick={() => setOpenId(v.id)}>
@@ -178,7 +180,7 @@ export default function AllVacanciesPage() {
                 {v.status === 'new' && v.matches && (
                   <button className="btn sm ghost" title="Відкрити в стрічці" onClick={() => nav(`/feed/${v.id}`)}>У стрічці</button>
                 )}
-                {v.url && <a className="btn sm ghost icon" href={v.url} target="_blank" rel="noreferrer" title="Оригінал вакансії"><IExternal size={14} /></a>}
+                {v.url && <a className="btn sm ghost icon" href={v.url} target="_blank" rel="noreferrer" onClick={vacancyLinkClick({ id: v.id, title: v.title, company: v.company, url: v.url })} title="Оригінал вакансії"><IExternal size={14} /></a>}
               </td>
             </tr>
           ))}

@@ -1,3 +1,4 @@
+import { vacancyLinkClick } from '../vacancyTab'
 import { useEffect, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { api, BOARD_COLUMNS, SOURCE_LABEL, vacancySources, STATUS_LABEL, type Status, type Vacancy } from '../api'
@@ -85,7 +86,7 @@ export default function TablePage() {
               <td className={v.cover_letter_title ? '' : 'dim'}>{v.cover_letter_title || '—'}</td>
               <td className={v.contacts_count ? '' : 'dim'}>{v.contacts_count || '—'}</td>
               <td className="muted">{vacancySources(v).map((s) => SOURCE_LABEL[s.source] ?? s.source).join(', ')}</td>
-              <td>{v.url && <a className="btn ghost sm icon" href={v.url} target="_blank" rel="noreferrer" title="Оригінал"><IExternal size={14} /></a>}</td>
+              <td>{v.url && <a className="btn ghost sm icon" href={v.url} target="_blank" rel="noreferrer" onClick={vacancyLinkClick({ id: v.id, title: v.title, company: v.company, url: v.url })} title="Оригінал"><IExternal size={14} /></a>}</td>
             </tr>
           ))}
           {rows.length === 0 && (

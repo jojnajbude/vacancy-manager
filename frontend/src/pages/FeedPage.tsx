@@ -1,6 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { api, SOURCE_LABEL, vacancySources, type Doc, type Vacancy } from '../api'
+import { dismissClosedQuestion, openVacancyTab, useVacancyTab } from '../vacancyTab'
 import { useStore } from '../store'
 import {
   IBars, IBuilding, ICalendar, ICheck, IChevronLeft, IChevronRight, IExternal, IFile, IFilter, IMonitor, IPin, IPlus,
@@ -33,6 +34,7 @@ export default function FeedPage() {
   const [opened, setOpened] = useState<Vacancy | null>(null) // вакансія поза вкладками стрічки («Буду подаватися»)
   const [shortNav, setShortNav] = useState<Vacancy[] | null>(null)
   const [asked, setAsked] = useState(false) // після «Відгукнутися» питаємо, чи подався
+  const vtab = useVacancyTab() // вкладка вакансії на сайті-джерелі, яку відкрили ми
   const [applyFor, setApplyFor] = useState<Vacancy | null>(null)
   const [docs, setDocs] = useState<Doc[]>([])
 
@@ -151,11 +153,16 @@ export default function FeedPage() {
     await load()
   }
 
-  const respond = () => {
-    if (!v) return
-    if (v.url) window.open(v.url, '_blank', 'noopener')
+  // Вакансія відкривається в нашій керованій вкладці: коли вирішиш (подався / не цікаво /
+  // буду подаватися), вона закриється сама; закриєш її сам — спитаємо, що там було.
+  const openSite = (url = v?.url) => {
+    if (!v || !url) return
+    openVacancyTab({ id: v.id, title: v.title, company: v.company, url })
     setAsked(true)
   }
+  const respond = () => openSite()
+  const closedHere = !!v && vtab.closedUndecided?.id === v.id
+  const askNow = asked || closedHere || (!!v && vtab.open?.id === v.id)
 
   // Адаптація йде у фоні: ставимо в чергу й можна гортати далі.
   const tailor = () => {
@@ -232,7 +239,7 @@ export default function FeedPage() {
               <i className="sep" /><span><ICalendar size={14} />{ago(v.published_at || v.found_at)}</span>
               {v.salary && <><i className="sep" /><span>💰 {v.salary}</span></>}
               {vacancySources(v).map((s) => (
-                <Fragment key={s.source}><i className="sep" /><a href={s.url} target="_blank" rel="noreferrer" title={s.count > 1 ? `Опубліковано ${s.count} рази (різні міста)` : 'Відкрити на сайті'}>
+                <Fragment key={s.source}><i className="sep" /><a href={s.url} target="_blank" rel="noreferrer" onClick={(e) => { e.preventDefault(); openSite(s.url) }} title={s.count > 1 ? `Опубліковано ${s.count} рази (різні міста)` : 'Відкрити на сайті'}>
                   {SOURCE_LABEL[s.source] ?? s.source}{s.count > 1 ? ` ×${s.count}` : ''} <IExternal size={12} /></a></Fragment>
               ))}
             </div>
@@ -268,11 +275,12 @@ export default function FeedPage() {
 
       {v && (
         <div className="actionbar">
-          {asked && <span className="q">Ти подався на цю вакансію?</span>}
-          {asked ? (
+          {askNow && <span className="q">{closedHere ? 'Ти закрив сторінку вакансії. Подався?' : 'Ти подався на цю вакансію?'}</span>}
+          {askNow ? (
             <>
               <button className="btn dark" onClick={() => setApplyFor(v)}>Так, я подався <ICheck /></button>
-              <button className="btn light icon" title="Відкрити ще раз" onClick={() => v.url && window.open(v.url, '_blank', 'noopener')}><IExternal /></button>
+              <button className="btn light icon" title="Відкрити ще раз" onClick={() => openSite()}><IExternal /></button>
+              {closedHere && <button className="btn light" title="Ще нічого не зробив: питання зникне, вакансія лишиться" onClick={() => { dismissClosedQuestion(); setAsked(false) }}>Ще ні</button>}
             </>
           ) : (
             <button className="btn dark" onClick={respond}>Відгукнутися <IExternal /></button>

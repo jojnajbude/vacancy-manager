@@ -1,3 +1,4 @@
+import { vacancyDecided } from './vacancyTab'
 export type Status =
   | 'new' | 'not_interested' | 'shortlist' | 'applied' | 'followup' | 'test'
   | 'interview' | 'rejected' | 'offer' | 'archive'
@@ -210,7 +211,9 @@ export const api = {
   board: (q = '') => request<Vacancy[]>('GET', `/api/vacancies?view=board&q=${encodeURIComponent(q)}`),
   vacancy: (id: number) => request<VacancyDetail>('GET', `/api/vacancies/${id}`),
   createVacancy: (v: VacancyPatch & { title: string }) => request<Vacancy>('POST', '/api/vacancies', v),
-  patchVacancy: (id: number, p: VacancyPatch) => request<Vacancy>('PATCH', `/api/vacancies/${id}`, p),
+  // Зміна стадії — рішення щодо вакансії: її керована вкладка на сайті-джерелі закривається.
+  patchVacancy: (id: number, p: VacancyPatch) => request<Vacancy>('PATCH', `/api/vacancies/${id}`, p)
+    .then((v) => { if (p.status) vacancyDecided(id); return v }),
   deleteVacancy: (id: number) => request<void>('DELETE', `/api/vacancies/${id}`),
   tailor: (id: number) => request<TailorJob>('POST', `/api/vacancies/${id}/tailor`),
   tailorJobs: () => request<TailorJob[]>('GET', '/api/tailor/jobs'),

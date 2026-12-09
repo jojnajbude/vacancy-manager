@@ -12,6 +12,7 @@ import AllVacanciesPage from './pages/AllVacanciesPage'
 import AgentHistoryPage from './pages/AgentHistoryPage'
 import FilterPanel from './components/FilterPanel'
 import TailorQueue from './components/TailorQueue'
+import VacancyTabPrompt from './components/VacancyTabPrompt'
 
 export default function App() {
   const { filterOpen } = useStore()
@@ -28,6 +29,7 @@ export default function App() {
         <Route path="/feed/:id?" element={<FeedPage />} />
       </Routes>
       {filterOpen && <FilterPanel />}
+      <VacancyTabPrompt />
     </>
   )
 }

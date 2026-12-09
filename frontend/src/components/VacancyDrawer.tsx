@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { vacancyLinkClick } from '../vacancyTab'
 import { api, SOURCE_LABEL, vacancySources, STATUS_LABEL, type Contact, type Doc, type Status, type VacancyDetail } from '../api'
 import { useStore } from '../store'
 import { IExternal, ISparkle, IStar, ITrash, IX } from '../icons'
@@ -89,9 +90,9 @@ export default function VacancyDrawer({ id, onClose }: { id: number; onClose: ()
           <div className="row wrap" style={{ marginBottom: 22 }}>
             {vacancySources(v).length > 1
               ? vacancySources(v).map((s) => s.url && (
-                <a key={s.source} className="btn sm" href={s.url} target="_blank" rel="noreferrer" title="Та сама вакансія на іншому сайті: обери, куди подаватися">
+                <a key={s.source} className="btn sm" href={s.url} target="_blank" rel="noreferrer" onClick={vacancyLinkClick({ id: v.id, title: v.title, company: v.company, url: s.url })} title="Та сама вакансія на іншому сайті: обери, куди подаватися">
                   {SOURCE_LABEL[s.source] ?? s.source}{s.count > 1 ? ` ×${s.count}` : ''} <IExternal size={14} /></a>))
-              : v.url && <a className="btn sm" href={v.url} target="_blank" rel="noreferrer">Оригінал вакансії <IExternal size={14} /></a>}
+              : v.url && <a className="btn sm" href={v.url} target="_blank" rel="noreferrer" onClick={vacancyLinkClick({ id: v.id, title: v.title, company: v.company, url: v.url })}>Оригінал вакансії <IExternal size={14} /></a>}
             <select className="select" style={{ width: 'auto' }} value={v.status} onChange={(e) => patch({ status: e.target.value as Status })}>
               {STATUSES.map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
             </select>
