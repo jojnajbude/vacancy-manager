@@ -271,17 +271,22 @@ func (a *App) handlePutAI(w http.ResponseWriter, r *http.Request) {
 	list(&s.GeminiFallback, in.GeminiFallback)
 	list(&s.CompanyFallback, in.CompanyFallback)
 	if in.Custom != nil {
-		old := map[string]string{}
+		old := map[string]CustomProvider{}
 		for _, p := range s.Custom {
-			old[p.ID] = p.Key
+			old[p.ID] = p
 		}
 		s.Custom = []CustomProvider{}
 		for _, c := range *in.Custom {
 			p := CustomProvider{
-				ID: c.ID, Name: strings.TrimSpace(c.Name), Key: old[c.ID],
+				ID: c.ID, Name: strings.TrimSpace(c.Name),
 				BaseURL:       normBaseURL(c.BaseURL),
 				Models:        splitList(strings.Join(c.Models, ",")),
 				CompanyModels: splitList(strings.Join(c.CompanyModels, ",")),
+			}
+			// Ключ лишається, лише поки адреса та сама: інакше будь-хто в мережі (API без
+			// авторизації) підмінив би адресу на свою і отримав ключ у заголовку перевірки.
+			if o, ok := old[c.ID]; ok && o.BaseURL == p.BaseURL {
+				p.Key = o.Key
 			}
 			if c.Key != nil {
 				p.Key = strings.TrimSpace(*c.Key)
@@ -292,6 +297,9 @@ func (a *App) handlePutAI(w http.ResponseWriter, r *http.Request) {
 			}
 			if p.ID == "" {
 				p.ID = newCustomID(p.Name, s.Custom)
+			} else if (Config{Custom: s.Custom}).custom("custom:"+p.ID) != nil {
+				badRequest(w, "свій провайдер: id "+p.ID+" повторюється")
+				return
 			}
 			s.Custom = append(s.Custom, p)
 		}

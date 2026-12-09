@@ -241,6 +241,9 @@ function CustomProviderCard({ p, keyView, onSave, onDelete }: {
             <input className="input" type="password" autoComplete="off" placeholder="Встав ключ" value={f.key} onChange={set('key')} /></div>
         )}
       </div>
+      {keyView?.set && f.base_url.trim() !== p.base_url && (
+        <p className="small" style={{ color: 'var(--red)' }}>Адресу змінено: після збереження ключ треба ввести заново, старий на нову адресу не переноситься.</p>
+      )}
       {keyView && p.id && (
         <KeyField label={`${p.name} API key`} provider={`custom:${p.id}`} view={keyView}
           link={p.base_url.includes('openrouter.ai') ? 'https://openrouter.ai/settings/keys' : undefined}
