@@ -94,15 +94,17 @@ func (a *App) handleMeta(w http.ResponseWriter, r *http.Request) {
 		"ai_provider":      a.ai().AIProvider,
 		"ai_model":         a.ai().aiModel(),
 		"ai_fallbacks":     a.ai().aiFallbacks(),
-		"company_model":    companyModelName(a.ai()),
+		"company_model":    firstModel(a.ai().companyChain()),
+		"company_ai":       len(a.ai().companyChain()) > 0,
+		"cv_extract_model": firstModel(a.ai().cvLiteChain()),
 		"tailor_batch":     a.cfg.TailorBatch,
 		"company_batch":    a.cfg.CompanyBatch,
 		"parse_interval":   a.cfg.ParseInterval.String(),
 	})
 }
 
-func companyModelName(c Config) string {
-	if ch := c.companyChain(); len(ch) > 0 {
+func firstModel(ch []aiStep) string {
+	if len(ch) > 0 {
 		return ch[0].Model
 	}
 	return ""

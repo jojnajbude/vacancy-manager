@@ -1,12 +1,12 @@
-import { useEffect, useState } from 'react'
-import { settingsApi, type AISettingsView, type KeyView, type PromptInfo } from '../api'
+import { useEffect, useState, type ChangeEvent } from 'react'
+import { settingsApi, type AISettingsView, type CustomProviderPatch, type CustomProviderView, type KeyView, type ChainItem, type PromptInfo, type ProviderOrderItem } from '../api'
 import { useStore } from '../store'
-import { ICheck, IChevronDown, IChevronRight, IKey, ITrash } from '../icons'
+import { ICheck, IChevronDown, IChevronRight, IKey, IPlus, ITrash } from '../icons'
 
 /** «Налаштування»: ключі API, моделі й усі промпти агента. */
 export default function SettingsPage() {
   return (
-    <div className="page settings" style={{ maxWidth: 1100 }}>
+    <div className="page settings">
       <AISection />
       <PromptsSection />
     </div>
@@ -42,7 +42,6 @@ function AISection() {
   }
 
   if (!s) return <section className="panel">Завантаження…</section>
-  const list = (v: string) => v.split(',').map((x) => x.trim()).filter(Boolean)
 
   return (
     <section className="panel" style={{ marginBottom: 20 }}>
@@ -52,9 +51,12 @@ function AISection() {
         Зміни діють одразу, без перезапуску.
       </p>
       <div className="ai-status small">
-        {s.active_provider
-          ? <>Агент увімкнений. CV пише: <b>{s.chain.join(' → ')}</b>. Компанії оцінює: <b>{s.company_chain.join(' → ')}</b>.</>
-          : <span className="warn">Агент вимкнений: додай ключ Gemini або Claude.</span>}
+        {s.chain.length
+          ? <>CV пише: <b>{s.chain.join(' → ')}</b>.</>
+          : <span className="warn">Агент CV вимкнений: додай ключ і ввімкни провайдера для CV.</span>}{' '}
+        {s.company_chain.length
+          ? <>Компанії оцінює: <b>{s.company_chain.join(' → ')}</b>.</>
+          : <span className="warn">Оцінка компаній вимкнена.</span>}
       </div>
 
       <div className="grid2">
@@ -64,14 +66,13 @@ function AISection() {
           link="https://console.anthropic.com/settings/keys" onSave={(k, m) => save({ anthropic_key: k }, m)} />
       </div>
 
-      <div className="field" style={{ marginTop: 6 }}>
-        <label className="label">Хто пише першим</label>
-        <select className="select" style={{ maxWidth: 320 }} value={s.provider}
-          onChange={(e) => save({ provider: e.target.value }, 'Порядок моделей змінено')}>
-          <option value="">Автоматично (Gemini, якщо є ключ)</option>
-          <option value="gemini">Gemini, запасний Claude</option>
-          <option value="anthropic">Claude, запасний Gemini</option>
-        </select>
+      <div className="grid2">
+        <ProviderOrder title="CV і персональні дані" items={s.cv_order}
+          why="Сюди йде твоє CV: ім'я, контакти, досвід. Вмикай лише провайдерів, яким довіряєш ці дані."
+          onChange={(cv_order) => save({ cv_order }, 'Провайдерів для CV змінено')} />
+        <ProviderOrder title="Оцінка компаній" items={s.company_order}
+          why="Лише публічні дані: назва компанії й відгуки з DOU. Тут можна безкоштовні моделі будь-кого."
+          onChange={(company_order) => save({ company_order }, 'Провайдерів для оцінки змінено')} />
       </div>
 
       <div className="grid2">
@@ -93,16 +94,175 @@ function AISection() {
       </div>
       <p className="muted small" style={{ marginTop: -4 }}>Порожнє поле — стандартна модель (показана сірим).</p>
       <button className="btn sm" onClick={() => save({
-        gemini_model: models.gemini_model, gemini_fallbacks: list(models.gemini_fallbacks),
-        company_model: models.company_model, company_fallbacks: list(models.company_fallbacks),
+        gemini_model: models.gemini_model, gemini_fallbacks: listOf(models.gemini_fallbacks),
+        company_model: models.company_model, company_fallbacks: listOf(models.company_fallbacks),
         anthropic_model: models.anthropic_model,
       }, 'Моделі збережено')}>Зберегти моделі</button>
+
+      <CustomProviders list={s.custom} save={save} />
     </section>
   )
 }
 
+// ---------- Пріоритет провайдерів ----------
+
+/** Провайдери задачі за пріоритетом: перетягни рядок, щоб змінити порядок, галочка — чи можна йому цю задачу. */
+function ProviderOrder({ title, why, items, onChange }: {
+  title: string; why: string; items: ProviderOrderItem[]; onChange: (order: ChainItem[]) => void
+}) {
+  const [list, setList] = useState(items)
+  const [dragId, setDragId] = useState<string | null>(null)
+  useEffect(() => { setList(items) }, [items])
+
+  // Під час перетягування рядки міняються місцями одразу, зберігаємо — коли відпустили.
+  const over = (id: string) => {
+    if (!dragId || dragId === id) return
+    const from = list.findIndex((x) => x.id === dragId)
+    const to = list.findIndex((x) => x.id === id)
+    const next = [...list]
+    next.splice(to, 0, next.splice(from, 1)[0])
+    setList(next)
+  }
+  const pack = (xs: ProviderOrderItem[]) => xs.map(({ id, on }) => ({ id, on }))
+  const end = () => {
+    setDragId(null)
+    if (list.map((x) => x.id).join() !== items.map((x) => x.id).join()) onChange(pack(list))
+  }
+  const toggle = (id: string) => onChange(pack(list.map((x) => (x.id === id ? { ...x, on: !x.on } : x))))
+
+  return (
+    <div className="field prio-field" style={{ marginTop: 6 }}>
+      <label className="label">{title} · перетягни, щоб змінити порядок</label>
+      <p className="muted small prio-why">{why}</p>
+      <ol className="prio">
+        {list.map((p, i) => (
+          <li key={p.id} draggable className={`${dragId === p.id ? 'dragging' : ''} ${p.ready && p.on ? '' : 'off'}`}
+            onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; setDragId(p.id) }}
+            onDragOver={(e) => { e.preventDefault(); over(p.id) }}
+            onDrop={(e) => e.preventDefault()}
+            onDragEnd={end}>
+            <span className="grip" aria-hidden>⋮⋮</span>
+            <span className="n">{i + 1}</span>
+            <label className="prio-on" title={p.on ? 'Вимкнути для цієї задачі' : 'Ввімкнути для цієї задачі'}>
+              <input type="checkbox" checked={p.on} onChange={() => toggle(p.id)} /><b>{p.name}</b>
+            </label>
+            <span className="muted small models">
+              {!p.ready ? 'немає ключа або моделей' : p.on ? p.models.join(' → ') : 'вимкнено'}
+            </span>
+          </li>
+        ))}
+      </ol>
+    </div>
+  )
+}
+
+// ---------- Свої провайдери ----------
+
+const listOf = (v: string) => v.split(',').map((x) => x.trim()).filter(Boolean)
+
+/** Без key — ключ на сервері лишається як є. */
+const toPatch = (p: CustomProviderView): CustomProviderPatch => ({
+  id: p.id, name: p.name, base_url: p.base_url, models: p.models, company_models: p.company_models,
+})
+
+// Безкоштовні моделі OpenRouter, підібрані під задачі (див. README, «Свої провайдери»).
+const OPENROUTER: CustomProviderPatch = {
+  name: 'OpenRouter', base_url: 'https://openrouter.ai/api/v1',
+  models: ['nvidia/nemotron-3-ultra-550b-a55b:free', 'google/gemma-4-31b-it:free', 'meta/muse-ember-1.1:free'],
+  company_models: ['nvidia/nemotron-3.5-super-vl:free', 'google/gemma-4-26b-a4b-it:free', 'meta/muse-ember-1.1:free'],
+}
+const EMPTY: CustomProviderPatch = { name: '', base_url: '', models: [], company_models: [] }
+
+function CustomProviders({ list, save }: {
+  list: CustomProviderView[]
+  save: (patch: { custom: CustomProviderPatch[] }, msg: string) => Promise<void>
+}) {
+  const [draft, setDraft] = useState<CustomProviderPatch | null>(null)
+  const put = (i: number, p: CustomProviderPatch | null, msg: string) => {
+    const next = list.map(toPatch)
+    if (p) next.splice(i, 1, p)
+    else next.splice(i, 1)
+    return save({ custom: next }, msg)
+  }
+
+  return (
+    <div style={{ marginTop: 24 }}>
+      <h3>Свої провайдери</h3>
+      <p className="muted small">
+        Будь-який OpenAI-сумісний API (<code>…/chat/completions</code>): OpenRouter, Groq, Together, локальний Ollama чи LM Studio.
+        Новий провайдер стає в обидва списки вище перед Claude: в оцінці компаній увімкнений, а для CV — вимкнений, поки сам не ввімкнеш.
+      </p>
+      {list.map((p, i) => (
+        <CustomProviderCard key={p.id} p={toPatch(p)} keyView={p.key}
+          onSave={(np, msg) => put(i, np, msg)} onDelete={() => put(i, null, 'Провайдера видалено')} />
+      ))}
+      {draft ? (
+        <CustomProviderCard p={draft} onSave={async (np) => { await put(list.length, np, 'Провайдера додано'); setDraft(null) }}
+          onDelete={() => setDraft(null)} />
+      ) : (
+        <div className="row">
+          <button className="btn sm" onClick={() => setDraft(EMPTY)}><IPlus size={13} />Додати провайдера</button>
+          {!list.some((p) => p.base_url.includes('openrouter.ai')) && (
+            <button className="btn sm ghost" onClick={() => setDraft(OPENROUTER)}>OpenRouter з безкоштовними моделями</button>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function CustomProviderCard({ p, keyView, onSave, onDelete }: {
+  p: CustomProviderPatch; keyView?: KeyView
+  onSave: (p: CustomProviderPatch, msg: string) => Promise<void>; onDelete: () => void
+}) {
+  const fromProps = () => ({ name: p.name, base_url: p.base_url, models: p.models.join(', '), company_models: p.company_models.join(', '), key: '' })
+  const [f, setF] = useState(fromProps)
+  useEffect(() => { setF(fromProps()) }, [p.name, p.base_url, p.models.join(), p.company_models.join()])
+  const isNew = !p.id
+  const patch = (): CustomProviderPatch => ({
+    id: p.id, name: f.name, base_url: f.base_url, models: listOf(f.models), company_models: listOf(f.company_models),
+    ...(isNew && f.key.trim() ? { key: f.key.trim() } : {}),
+  })
+  const set = (k: keyof typeof f) => (e: ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value })
+
+  return (
+    <div className="custom-provider">
+      <div className="grid2">
+        <div className="field"><label className="label">Назва</label>
+          <input className="input" placeholder="OpenRouter" value={f.name} onChange={set('name')} /></div>
+        <div className="field"><label className="label">Адреса API (base URL)</label>
+          <input className="input" placeholder="https://openrouter.ai/api/v1" value={f.base_url} onChange={set('base_url')} /></div>
+        <div className="field"><label className="label">Моделі для CV, по черзі через кому</label>
+          <input className="input" value={f.models} onChange={set('models')} /></div>
+        <div className="field"><label className="label">Моделі для оцінки компаній</label>
+          <input className="input" placeholder="порожньо — ті самі, що для CV" value={f.company_models} onChange={set('company_models')} /></div>
+        {isNew && (
+          <div className="field"><label className="label">API key (локальному серверу не потрібен)</label>
+            <input className="input" type="password" autoComplete="off" placeholder="Встав ключ" value={f.key} onChange={set('key')} /></div>
+        )}
+      </div>
+      {keyView?.set && f.base_url.trim() !== p.base_url && (
+        <p className="small" style={{ color: 'var(--red)' }}>Адресу змінено: після збереження ключ треба ввести заново, старий на нову адресу не переноситься.</p>
+      )}
+      {keyView && p.id && (
+        <KeyField label={`${p.name} API key`} provider={`custom:${p.id}`} view={keyView}
+          link={p.base_url.includes('openrouter.ai') ? 'https://openrouter.ai/settings/keys' : undefined}
+          onSave={(k, msg) => onSave({ ...p, key: k }, msg)} />
+      )}
+      <div className="row">
+        <button className="btn sm dark" disabled={!f.name.trim() || !f.base_url.trim() || !listOf(f.models).length}
+          onClick={() => onSave(patch(), 'Провайдера збережено')}>{isNew ? 'Додати' : 'Зберегти'}</button>
+        <div className="grow" />
+        <button className="btn sm ghost" onClick={() => {
+          if (isNew || window.confirm(`Видалити провайдера ${p.name}?`)) onDelete()
+        }}>{isNew ? 'Скасувати' : 'Видалити провайдера'}</button>
+      </div>
+    </div>
+  )
+}
+
 function KeyField({ label, provider, view, link, onSave }: {
-  label: string; provider: 'gemini' | 'anthropic'; view: KeyView; link: string
+  label: string; provider: string; view: KeyView; link?: string
   onSave: (key: string, msg: string) => Promise<void>
 }) {
   const { toast } = useStore()
@@ -125,7 +285,7 @@ function KeyField({ label, provider, view, link, onSave }: {
 
   return (
     <div className="field keyfield">
-      <label className="label">{label} · <a href={link} target="_blank" rel="noreferrer">отримати ключ</a></label>
+      <label className="label">{label}{link && <> · <a href={link} target="_blank" rel="noreferrer">отримати ключ</a></>}</label>
       {editing ? (
         <form className="row" onSubmit={async (e) => {
           e.preventDefault()

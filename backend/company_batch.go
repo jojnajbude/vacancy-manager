@@ -65,8 +65,8 @@ func (a *App) rateCompany(ctx context.Context, key string) (string, error) {
 // rateCompanies збирає дані компаній і оцінює їх одним запитом.
 // failed — компанії з помилкою; err — коли не вдалося нічого (модель не відповіла).
 func (a *App) rateCompanies(ctx context.Context, keys []string) (map[string]error, string, error) {
-	if a.ai().AIProvider == "" {
-		return nil, "", errors.New("Агент вимкнений: додай ключ Gemini або Claude на сторінці «Налаштування»")
+	if len(a.ai().companyChain()) == 0 {
+		return nil, "", errors.New(noCompanyAIMsg)
 	}
 	failed := map[string]error{}
 	var sections []string
@@ -158,7 +158,7 @@ func countIn(m map[string]error, keys []string) int {
 // (стрічка «Нові» з фільтрами й «Буду подаватися»), яких ще не оцінювали.
 // Воркер черги сам збере їх у пакети по COMPANY_BATCH_SIZE.
 func (a *App) enqueueCompanyRatings() int {
-	if a.ai().AIProvider == "" {
+	if len(a.ai().companyChain()) == 0 {
 		return 0
 	}
 	vacs, err := a.newMatching(getSetting(a.db, "filters", defaultFilters()))

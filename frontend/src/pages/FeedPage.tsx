@@ -175,7 +175,7 @@ export default function FeedPage() {
   // Адаптація йде у фоні: ставимо в чергу й можна гортати далі.
   const tailor = () => {
     if (!v) return
-    if (!meta?.ai_enabled) return toast('Агент вимкнений: додай ключ Gemini або Claude у «Налаштуваннях»', true)
+    if (!meta?.ai_enabled) return toast('Агент вимкнений: додай ключ і ввімкни провайдера для CV у «Налаштуваннях»', true)
     enqueueTailor(v.id)
   }
   const queued = v ? jobFor(v.id) : null

@@ -86,7 +86,7 @@ export default function DocumentsPage() {
           </div>
           <p className="small muted" style={{ marginTop: 0 }}>
             З цієї форми генерується текст, з яким агент адаптує CV під вакансії.{' '}
-            {meta?.ai_enabled ? `Агент: ${meta.ai_provider === 'gemini' ? 'Gemini' : 'Claude'} (${meta.ai_model}).` : 'Агент вимкнений: додай ключ у «Налаштуваннях».'}
+            {meta?.ai_enabled ? `Агент: ${meta.ai_model}.` : 'Агент вимкнений: додай ключ у «Налаштуваннях».'}
           </p>
           <CvBuilder original={original} onSaved={load} />
         </section>

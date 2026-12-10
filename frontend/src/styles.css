@@ -402,6 +402,19 @@ pre.log { background: #100d17; border-radius: 8px; padding: 12px; font-size: 12p
 .ai-status { background: var(--bg-2); border: 1px solid var(--line-2); border-radius: 8px; padding: 10px 12px; margin-bottom: 16px; }
 .ai-status .warn { color: var(--red); }
 .keyfield .label a { color: var(--accent-soft); }
+.prio { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.prio li { display: flex; align-items: center; gap: 10px; padding: 9px 12px; background: var(--bg-2); border: 1px solid var(--line-2); border-radius: 8px; cursor: grab; user-select: none; }
+.prio li.dragging { opacity: .4; }
+.prio li.off b { color: var(--muted); }
+.prio .grip { color: var(--muted); letter-spacing: -3px; }
+.prio .n { width: 18px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.prio-field { min-width: 0; }
+.prio-why { margin: -2px 0 8px; min-height: 2.9em; }
+.prio-on { flex: none; display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+.prio-on input { accent-color: var(--accent-soft); }
+.prio li.off .models { font-style: italic; }
+.prio .models { min-width: 0; margin-left: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.custom-provider { border: 1px solid var(--line-2); border-radius: 8px; padding: 14px; margin-bottom: 12px; }
 .keyhint { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); margin-right: auto; }
 .prompts { display: flex; flex-direction: column; gap: 8px; }
 .prompt { border: 1px solid var(--line-2); border-radius: 8px; background: var(--bg-2); }

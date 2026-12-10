@@ -145,6 +145,8 @@ export interface Meta {
   ai_model?: string
   ai_fallbacks?: string[]
   company_model?: string
+  company_ai?: boolean // чи є провайдер для оцінки компаній
+  cv_extract_model?: string // модель для розбору CV у форму
   tailor_batch?: number
   company_batch?: number
   parse_interval: string
@@ -268,8 +270,22 @@ export const api = {
 // ---------- Налаштування агента: ключі, моделі, промпти ----------
 
 export interface KeyView { set: boolean; hint: string }
+/** Свій OpenAI-сумісний провайдер (OpenRouter, Groq, Ollama…). */
+export interface CustomProviderView {
+  id: string; name: string; base_url: string; key: KeyView
+  models: string[]; company_models: string[]
+}
+/** key: не передано — лишити як є, '' — видалити. */
+export interface CustomProviderPatch {
+  id?: string; name: string; base_url: string; key?: string
+  models: string[]; company_models: string[]
+}
+/** Провайдер у списку пріоритету задачі: on — увімкнений для неї, ready — є ключ і моделі. */
+export interface ProviderOrderItem { id: string; name: string; on: boolean; ready: boolean; models: string[] }
+export type ChainItem = { id: string; on: boolean }
 export interface AISettingsView {
-  provider: '' | 'gemini' | 'anthropic'
+  cv_order: ProviderOrderItem[]
+  company_order: ProviderOrderItem[]
   gemini_key: KeyView
   anthropic_key: KeyView
   gemini_model: string
@@ -277,14 +293,16 @@ export interface AISettingsView {
   company_model: string
   company_fallbacks: string[]
   anthropic_model: string
+  custom: CustomProviderView[]
   defaults: { gemini_model: string; gemini_fallbacks: string[]; company_model: string; company_fallbacks: string[]; anthropic_model: string }
   active_provider: string
   chain: string[]
   company_chain: string[]
 }
 export type AISettingsPatch = Partial<{
-  provider: string; gemini_key: string; anthropic_key: string; gemini_model: string; gemini_fallbacks: string[]
+  cv_order: ChainItem[]; company_order: ChainItem[]; gemini_key: string; anthropic_key: string; gemini_model: string; gemini_fallbacks: string[]
   company_model: string; company_fallbacks: string[]; anthropic_model: string
+  custom: CustomProviderPatch[]
 }>
 export interface PromptInfo {
   key: string; file: string; title: string; help: string
@@ -294,7 +312,7 @@ export interface PromptInfo {
 export const settingsApi = {
   ai: () => request<AISettingsView>('GET', '/api/settings/ai'),
   saveAI: (p: AISettingsPatch) => request<AISettingsView>('PUT', '/api/settings/ai', p),
-  checkAI: (provider: 'gemini' | 'anthropic') => request<{ ok: boolean; error?: string }>('POST', '/api/settings/ai/check', { provider }),
+  checkAI: (provider: string) => request<{ ok: boolean; error?: string }>('POST', '/api/settings/ai/check', { provider }),
   prompts: () => request<PromptInfo[]>('GET', '/api/prompts'),
   savePrompt: (key: string, content: string) => request<PromptInfo>('PUT', `/api/prompts/${key}`, { content }),
   resetPrompt: (key: string) => request<PromptInfo>('DELETE', `/api/prompts/${key}`),

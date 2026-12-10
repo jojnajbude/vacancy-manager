@@ -101,7 +101,7 @@ export default function CvBuilder({ original, onSaved }: { original?: Doc; onSav
       {fresh && (
         <div className="cvb-hint">
           Форма ще порожня. Заповни її вручну або {meta?.ai_enabled
-            ? <>натисни «Заповнити з тексту CV»: один запит до {meta.company_model || 'Flash Lite'}.</>
+            ? <>натисни «Заповнити з тексту CV»: один запит до {meta.cv_extract_model}.</>
             : <>додай ключ у «Налаштуваннях», щоб заповнити її з тексту CV.</>}
         </div>
       )}

@@ -194,8 +194,8 @@ func (a *App) handleRateCompany(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if a.ai().AIProvider == "" {
-		writeJSONStatus(w, http.StatusPreconditionFailed, map[string]string{"error": "Агент вимкнений: додай ключ Gemini або Claude на сторінці «Налаштування»"})
+	if len(a.ai().companyChain()) == 0 {
+		writeJSONStatus(w, http.StatusPreconditionFailed, map[string]string{"error": noCompanyAIMsg})
 		return
 	}
 	v, err := a.getVacancy(id)

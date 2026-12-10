@@ -85,7 +85,7 @@ func (a *App) handlePutCVProfile(w http.ResponseWriter, r *http.Request) {
 }
 
 // POST /api/cv/profile/extract — розкласти текст оригінального CV на поля форми.
-// Один запит до моделі оцінки компаній (Flash Lite): ліміт моделі для CV не витрачається.
+// Один запит до дешевшої моделі провайдерів CV (CV — персональні дані): ліміт моделі для CV не витрачається.
 // Нічого не зберігає: форма показує результат, а зберігаєш ти.
 func (a *App) handleExtractCVProfile(w http.ResponseWriter, r *http.Request) {
 	if a.ai().AIProvider == "" {
@@ -100,7 +100,7 @@ func (a *App) handleExtractCVProfile(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Minute)
 	defer cancel()
 	prompt := fillPrompt(a.prompt("cv_extract"), map[string]string{"cv": cvs[0].Content})
-	text, model, err := a.callChain(ctx, a.ai().companyChain(), "You convert CVs into structured JSON. Never invent data.", prompt, 8192)
+	text, model, err := a.callChain(ctx, a.ai().cvLiteChain(), "You convert CVs into structured JSON. Never invent data.", prompt, 8192)
 	if err != nil {
 		writeJSONStatus(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
 		return
