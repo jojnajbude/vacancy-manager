@@ -48,6 +48,9 @@ export interface Vacancy {
   cover_letter_title: string
   contacts_count: number
   has_tailored_cv: boolean
+  has_followup: boolean
+  /** Автопошук (з LinkedIn) не знайшов рекрутерів, і контактів досі немає */
+  recruiters_not_found: boolean
   /** Інші публікації тієї самої вакансії: інші сайти або інші міста того самого сайту */
   links?: VacancyLink[]
   matches?: boolean // лише в api.allVacancies: проходить фільтр стрічки
@@ -81,8 +84,18 @@ export interface Doc {
   checks?: string[]
 }
 
+export interface Followup {
+  subject: string
+  message: string
+  /** Нотатка до запиту на контакт у LinkedIn, до 300 символів */
+  short: string
+  model: string
+  updated_at: string
+}
+
 export interface VacancyDetail extends Vacancy {
   contacts: Contact[]
+  followup: Followup | null
   history: { from: string; to: string; at: string }[]
   documents: Doc[]
 }
@@ -233,6 +246,13 @@ export const api = {
   dismissTailorJob: (id: number) => request<void>('POST', `/api/tailor/jobs/${id}/dismiss`),
   tailorHistory: () => request<TailorJob[]>('GET', '/api/tailor/history'),
 
+  findRecruiters: (vacancyId: number) => request<{ found: number; added: number; searched: boolean; search_key: boolean; error: string }>('POST', `/api/vacancies/${vacancyId}/recruiters/find`),
+  followupBatch: (ids: number[]) => request<{
+    items: { id: number; company: string; title: string; added: number; contacts: number; draft: '' | 'written' | 'kept' | 'skipped' | 'error'; error: string; not_found: boolean }[]
+    model: string; search: boolean
+  }>('POST', '/api/followup/batch', { ids, find: true, write: true }),
+  writeFollowup: (vacancyId: number) => request<Followup>('POST', `/api/vacancies/${vacancyId}/followup`),
+  saveFollowup: (vacancyId: number, f: Followup) => request<Followup>('PUT', `/api/vacancies/${vacancyId}/followup`, f),
   addContact: (vacancyId: number, c: Partial<Contact>) => request<Contact>('POST', `/api/vacancies/${vacancyId}/contacts`, c),
   updateContact: (c: Contact) => request<Contact>('PUT', `/api/contacts/${c.id}`, c),
   deleteContact: (id: number) => request<void>('DELETE', `/api/contacts/${id}`),
@@ -288,6 +308,9 @@ export interface AISettingsView {
   company_order: ProviderOrderItem[]
   gemini_key: KeyView
   anthropic_key: KeyView
+  search_key: KeyView
+  serper_key: KeyView
+  search_provider: '' | 'serper' | 'brave'
   gemini_model: string
   gemini_fallbacks: string[]
   company_model: string
@@ -300,7 +323,7 @@ export interface AISettingsView {
   company_chain: string[]
 }
 export type AISettingsPatch = Partial<{
-  cv_order: ChainItem[]; company_order: ChainItem[]; gemini_key: string; anthropic_key: string; gemini_model: string; gemini_fallbacks: string[]
+  cv_order: ChainItem[]; company_order: ChainItem[]; gemini_key: string; anthropic_key: string; search_key: string; serper_key: string; gemini_model: string; gemini_fallbacks: string[]
   company_model: string; company_fallbacks: string[]; anthropic_model: string
   custom: CustomProviderPatch[]
 }>

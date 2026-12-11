@@ -48,6 +48,9 @@ type Vacancy struct {
 	CompanyScore  *float64 `json:"company_score,omitempty"` // оцінка компанії 0–10, якщо є
 	ContactsCount int      `json:"contacts_count"`
 	HasTailoredCV bool     `json:"has_tailored_cv"` // агент уже написав CV під цю вакансію
+	HasFollowup   bool     `json:"has_followup"`    // є чернетка follow-up рекрутерам
+	// Автоматичний пошук (з LinkedIn) нікого не знайшов, і контактів досі немає.
+	RecruitersNotFound bool `json:"recruiters_not_found"`
 	// Інші публікації тієї самої вакансії (інші сайти або інші міста того самого сайту).
 	Links []VacancyLink `json:"links"`
 }
@@ -59,6 +62,8 @@ const vacancyCols = `v.id, v.source, v.external_id, v.url, v.title, v.company, v
 	COALESCE(r.title, ''), COALESCE(c.title, ''),
 	(SELECT COUNT(*) FROM contacts ct WHERE ct.vacancy_id = v.id),
 	EXISTS(SELECT 1 FROM documents td WHERE td.vacancy_id = v.id AND td.kind = 'cv'),
+	EXISTS(SELECT 1 FROM followup_drafts fd WHERE fd.vacancy_id = v.id),
+	v.recruiters_not_found != '' AND NOT EXISTS(SELECT 1 FROM contacts cn WHERE cn.vacancy_id = v.id),
 	COALESCE((SELECT json_group_array(json_object('source', l.source, 'url', l.url, 'salary', l.salary))
 		FROM vacancy_links l WHERE l.vacancy_id = v.id), '[]')`
 
@@ -75,7 +80,7 @@ func scanVacancy(s scanner) (*Vacancy, error) {
 	err := s.Scan(&v.ID, &v.Source, &v.ExternalID, &v.URL, &v.Title, &v.Company, &v.Specialization, &v.Level,
 		&v.Remote, &v.Office, &cities, &v.Country, &v.Salary, &skills, &v.Description, &v.Experience, &v.English,
 		&v.PublishedAt, &v.FoundAt, &v.Status, &v.Starred, &v.Manual, &v.Notes, &resumeID, &coverID,
-		&v.AppliedAt, &v.UpdatedAt, &v.ResumeTitle, &v.CoverLetterTitle, &v.ContactsCount, &v.HasTailoredCV, &links)
+		&v.AppliedAt, &v.UpdatedAt, &v.ResumeTitle, &v.CoverLetterTitle, &v.ContactsCount, &v.HasTailoredCV, &v.HasFollowup, &v.RecruitersNotFound, &links)
 	if err != nil {
 		return nil, err
 	}
@@ -198,6 +203,7 @@ type VacancyDetail struct {
 	Contacts  []Contact      `json:"contacts"`
 	History   []HistoryEntry `json:"history"`
 	Documents []Document     `json:"documents"` // документи, адаптовані під цю вакансію
+	Followup  *Followup      `json:"followup"`  // чернетка follow-up рекрутерам; null — ще немає
 }
 
 type HistoryEntry struct {
@@ -219,6 +225,10 @@ func (a *App) handleGetVacancy(w http.ResponseWriter, r *http.Request) {
 	d := VacancyDetail{Vacancy: v}
 	d.Contacts, err = a.listContacts(id)
 	if err != nil {
+		httpError(w, err)
+		return
+	}
+	if d.Followup, err = a.getFollowup(id); err != nil {
 		httpError(w, err)
 		return
 	}

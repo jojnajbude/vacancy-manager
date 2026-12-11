@@ -82,6 +82,32 @@ var promptDefs = []promptDef{
 		},
 		Need: []string{"{{companies}}", "\"key\"", "\"score\""},
 	},
+	{
+		Key: "followup_system", File: "followup.md", Title: "Follow-up рекрутерам: інструкції (system)",
+		Help:    "Тон і правила для чернетки follow-up (кнопка «Чернетка follow-up» у контактах вакансії). Пише модель оцінки компаній (Flash Lite), квоту моделі для CV не витрачає.",
+		Default: defaultFollowupSystem,
+	},
+	{
+		Key: "followup_task", File: "followup-task.md", Title: "Follow-up рекрутерам: запит",
+		Help:    "Запит на чернетку follow-up для однієї вакансії. Відповідь — JSON з полями subject, message, short; {name} у тексті інтерфейс замінює іменем кожного рекрутера, тож його варто лишити.",
+		Default: defaultFollowupTask,
+		Vars: map[string]string{
+			"cv": "CV під цю вакансію (або оригінальне)", "title": "назва вакансії", "company": "компанія",
+			"vacancy": "опис вакансії", "applied_at": "дата відгуку", "today": "сьогоднішня дата",
+			"contacts": "рекрутери з контактів вакансії",
+		},
+		Need: []string{"{{vacancy}}", "{{cv}}", "\"message\"", "\"short\""},
+	},
+	{
+		Key: "followup_batch", File: "followup-batch.md", Title: "Follow-up рекрутерам: пакетний запит",
+		Help:    "Запит, коли в колонці «Відгуки» вибрано кілька вакансій: чернетки для всіх пишуться одним запитом. Відповідь — JSON-масив з полями id, subject, message, short.",
+		Default: defaultFollowupBatch,
+		Vars: map[string]string{
+			"cv": "текст оригінального CV", "today": "сьогоднішня дата", "count": "кількість вакансій",
+			"vacancies": "вакансії в тегах <vacancy id=\"…\"> з рекрутерами й описом",
+		},
+		Need: []string{"{{cv}}", "{{vacancies}}", "\"id\"", "\"message\"", "\"short\""},
+	},
 }
 
 func promptDefByKey(key string) (promptDef, bool) {

@@ -296,6 +296,15 @@ pre.log { background: #100d17; border-radius: 8px; padding: 12px; font-size: 12p
 .toast.err { border-color: #7a2838; }
 .contact { background: var(--card); border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; font-size: 13px; }
 .contact .row { gap: 12px; }
+.contact-actions { gap: 6px !important; margin-top: 8px; }
+.contact-actions .btn { text-decoration: none; gap: 6px; }
+.contact-actions .btn.li { background: #0a66c2; border-color: #0a66c2; color: #fff; }
+.contact-actions .btn.li:hover { background: #004182; border-color: #004182; }
+.contact-actions .btn.li b { font-weight: 800; font-size: 12px; background: #fff; color: #0a66c2; border-radius: 3px; padding: 0 3px; line-height: 15px; }
+.followup { margin: 4px 0 12px; }
+.followup-body { background: var(--card); border-radius: 8px; padding: 10px 12px; margin-top: 8px; }
+.followup-body .label { margin-top: 8px; }
+.followup-body .warn { color: var(--red); }
 .hist { font-size: 12px; color: var(--muted); padding: 3px 0; }
 
 /* ---------- Черга адаптацій ---------- */

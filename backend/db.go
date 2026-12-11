@@ -131,13 +131,18 @@ func openDB(dataDir string) (*sql.DB, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1) // SQLite: один писач — без "database is locked"
-	if _, err := db.Exec(schema + vacancyLinksSchema); err != nil {
+	if _, err := db.Exec(schema + vacancyLinksSchema + followupSchema); err != nil {
 		return nil, fmt.Errorf("schema: %w", err)
 	}
 	// Підсумок запуску по джерелах (JSON) — з'явився разом із новими сайтами.
 	if _, err := db.Exec(`ALTER TABLE parser_runs ADD COLUMN sources TEXT NOT NULL DEFAULT '{}'`); err != nil &&
 		!strings.Contains(err.Error(), "duplicate column") {
 		return nil, fmt.Errorf("migrate parser_runs: %w", err)
+	}
+	// Коли автоматичний пошук рекрутерів нікого не знайшов (порожньо — не шукали або знайшов).
+	if _, err := db.Exec(`ALTER TABLE vacancies ADD COLUMN recruiters_not_found TEXT NOT NULL DEFAULT ''`); err != nil &&
+		!strings.Contains(err.Error(), "duplicate column") {
+		return nil, fmt.Errorf("migrate vacancies: %w", err)
 	}
 	return db, nil
 }

@@ -2,12 +2,17 @@ import { useCallback, useEffect, useState } from 'react'
 import { vacancyLinkClick } from '../vacancyTab'
 import { api, SOURCE_LABEL, vacancySources, STATUS_LABEL, type Contact, type Doc, type Status, type VacancyDetail } from '../api'
 import { useStore } from '../store'
-import { IExternal, ISparkle, IStar, ITrash, IX } from '../icons'
+import { IExternal, ISearch, ISparkle, IStar, ITrash, IX } from '../icons'
 import { dateTime, formatText, levelText, locationText } from '../util'
 import TailoredDocs from './TailoredDocs'
 import VacancyDescription from './VacancyDescription'
+import { ContactActions, FollowupDraft } from './Followup'
 
 const STATUSES = Object.keys(STATUS_LABEL) as Status[]
+/** Назва компанії для пошуку: без «(…)» і юридичної форми («Sp. z o.o.», «S.A.», «LLC»…). */
+const searchCompany = (name: string) =>
+  name.replace(/\(.*?\)/g, '').replace(/\s+(sp\.?\s*z\s*o\.?\s*o\.?|spółka.*|s\.?\s*a\.?|llc|ltd\.?|inc\.?|gmbh|тов)\s*$/i, '').trim()
+
 const EMPTY_CONTACT = { name: '', role: 'Recruiter', email: '', telegram: '', linkedin: '', phone: '', notes: '' }
 
 export default function VacancyDrawer({ id, onClose }: { id: number; onClose: () => void }) {
@@ -18,6 +23,7 @@ export default function VacancyDrawer({ id, onClose }: { id: number; onClose: ()
   const [notes, setNotes] = useState('')
   const [contactForm, setContactForm] = useState<Partial<Contact> | null>(null)
   const [showDesc, setShowDesc] = useState(false)
+  const [finding, setFinding] = useState(false)
 
   const load = useCallback(async () => {
     const [d, c, l] = await Promise.all([api.vacancy(id), api.documents('cv'), api.documents('cover_letter')])
@@ -44,6 +50,25 @@ export default function VacancyDrawer({ id, onClose }: { id: number; onClose: ()
       refresh()
     } catch (e) {
       toast((e as Error).message, true)
+    }
+  }
+
+  const findRecruiters = async () => {
+    setFinding(true)
+    try {
+      const r = await api.findRecruiters(v.id)
+      await load()
+      refresh()
+      const where = r.searched ? 'в описі вакансії й на LinkedIn' : 'в описі вакансії'
+      if (r.error) toast(`Пошук LinkedIn не вдався: ${r.error}`, true)
+      else if (r.added) toast(`Додано контактів: ${r.added}. Перевір їх, перш ніж писати`)
+      else if (r.found) toast(`Нових контактів немає: усі знайдені ${where} вже є`)
+      else if (r.searched) toast('Рекрутерів не знайдено ні в описі, ні на LinkedIn — вакансію позначено. Спробуй пошук вручну')
+      else toast(r.search_key ? `Нічого не знайдено ${where}. Спробуй пошук вручну` : 'В описі контактів немає. Додай ключ Serper у «Налаштуваннях», щоб шукати на LinkedIn, або шукай вручну')
+    } catch (e) {
+      toast((e as Error).message, true)
+    } finally {
+      setFinding(false)
     }
   }
 
@@ -132,7 +157,20 @@ export default function VacancyDrawer({ id, onClose }: { id: number; onClose: ()
           </div>
 
           <div className="section">
-            <h3>Контакти рекрутерів</h3>
+            <div className="row" style={{ marginBottom: 6 }}>
+              <h3 style={{ margin: 0 }} className="grow">Контакти рекрутерів</h3>
+              <button className="btn sm" disabled={finding} onClick={findRecruiters}
+                title="Шукає контакти в описі вакансії і, якщо задано ключ пошуку (Serper або Brave), профілі LinkedIn рекрутерів компанії">
+                <ISearch size={14} />{finding ? 'Шукаю…' : 'Знайти рекрутерів'}
+              </button>
+            </div>
+            {v.company && (
+              <div className="row wrap muted small" style={{ marginBottom: 8 }}>
+                <span>Шукати вручну:</span>
+                <a href={`https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(`${searchCompany(v.company)} recruiter`)}`} target="_blank" rel="noreferrer">LinkedIn</a>
+                <a href={`https://www.google.com/search?q=${encodeURIComponent(`site:linkedin.com/in "${searchCompany(v.company)}" (recruiter OR "talent acquisition" OR HR)`)}`} target="_blank" rel="noreferrer">Google</a>
+              </div>
+            )}
             {v.contacts.map((c) => (
               <div className="contact" key={c.id}>
                 <div className="row">
@@ -140,15 +178,20 @@ export default function VacancyDrawer({ id, onClose }: { id: number; onClose: ()
                   <button className="btn ghost sm" onClick={() => setContactForm(c)}>Змінити</button>
                   <button className="btn ghost sm icon" onClick={async () => { await api.deleteContact(c.id); load(); refresh() }}><ITrash size={14} /></button>
                 </div>
-                <div className="row wrap muted small" style={{ marginTop: 4 }}>
-                  {c.email && <a href={`mailto:${c.email}`}>{c.email}</a>}
-                  {c.telegram && <a href={`https://t.me/${c.telegram.replace(/^@|https?:\/\/t\.me\//g, '')}`} target="_blank" rel="noreferrer">{c.telegram}</a>}
-                  {c.linkedin && <a href={c.linkedin} target="_blank" rel="noreferrer">LinkedIn</a>}
-                  {c.phone && <span>{c.phone}</span>}
-                </div>
+                {(c.email || c.telegram) && (
+                  <div className="row wrap muted small" style={{ marginTop: 2 }}>
+                    {c.email && <span>{c.email}</span>}
+                    {c.telegram && <span>{c.telegram}</span>}
+                  </div>
+                )}
+                <ContactActions c={c} draft={v.followup} />
                 {c.notes && <div className="small" style={{ marginTop: 4 }}>{c.notes}</div>}
               </div>
             ))}
+            {v.contacts.length > 0 && (
+              <FollowupDraft vacancyId={v.id} draft={v.followup} aiEnabled={!!meta?.ai_enabled}
+                onChange={(f) => setV({ ...v, followup: f })} />
+            )}
             {contactForm ? (
               <div className="contact">
                 <div className="row" style={{ marginBottom: 8 }}>

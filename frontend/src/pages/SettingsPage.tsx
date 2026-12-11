@@ -64,7 +64,17 @@ function AISection() {
           link="https://aistudio.google.com/apikey" onSave={(k, m) => save({ gemini_key: k }, m)} />
         <KeyField label="Claude API key (запасний)" provider="anthropic" view={s.anthropic_key}
           link="https://console.anthropic.com/settings/keys" onSave={(k, m) => save({ anthropic_key: k }, m)} />
+        <KeyField label="Serper API key (пошук рекрутерів)" provider="serper" view={s.serper_key}
+          link="https://serper.dev/api-keys" onSave={(k, m) => save({ serper_key: k }, m)} />
+        <KeyField label="Brave Search API key (запасний)" provider="brave" view={s.search_key}
+          link="https://api-dashboard.search.brave.com/app/keys" onSave={(k, m) => save({ search_key: k }, m)} />
       </div>
+      <p className="muted small" style={{ marginTop: -4 }}>
+        Ключ пошуку потрібен лише для кнопки «Знайти рекрутерів»: вона шукає профілі LinkedIn рекрутерів компанії. Якщо задано
+        обидва ключі, працює Serper (результати Google, 2500 безкоштовних запитів після реєстрації); без ключів беруться тільки
+        контакти з опису вакансії. Один пошук — один запит.
+        {' '}{s.search_provider ? <>Зараз шукає: <b>{s.search_provider === 'serper' ? 'Serper' : 'Brave'}</b>.</> : 'Пошук на LinkedIn вимкнений.'}
+      </p>
 
       <div className="grid2">
         <ProviderOrder title="CV і персональні дані" items={s.cv_order}
@@ -302,7 +312,7 @@ function KeyField({ label, provider, view, link, onSave }: {
         <div className="row">
           <span className="keyhint"><IKey size={14} />ключ задано <code>{view.hint}</code></span>
           <button className="btn sm ghost" onClick={() => setEditing(true)}>Змінити</button>
-          <button className="btn sm ghost" disabled={checking} title="Запит списку моделей — ліміт генерацій не витрачає" onClick={check}>
+          <button className="btn sm ghost" disabled={checking} title={provider === 'brave' || provider === 'serper' ? 'Один пробний пошук — витрачає 1 запит з ліміту' : 'Запит списку моделей — ліміт генерацій не витрачає'} onClick={check}>
             {checking ? 'Перевіряю…' : <><ICheck size={13} />Перевірити</>}
           </button>
           <button className="btn sm ghost icon" title="Видалити ключ" onClick={() => {

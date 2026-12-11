@@ -28,6 +28,8 @@ type AISettings struct {
 	CompanyModel    string           `json:"company_model"`
 	CompanyFallback []string         `json:"company_fallbacks"`
 	AnthropicModel  string           `json:"anthropic_model"`
+	SearchKey       string           `json:"search_key"` // Brave Search API — пошук рекрутерів
+	SerperKey       string           `json:"serper_key"` // serper.dev (Google) — пошук рекрутерів, має перевагу над Brave
 	Custom          []CustomProvider `json:"custom"`
 }
 
@@ -163,6 +165,9 @@ func (a *App) aiSettingsView() map[string]any {
 		"company_order":     orderView(c, c.companyOrder(), true),
 		"gemini_key":        maskKey(s.GeminiKey),
 		"anthropic_key":     maskKey(s.AnthropicKey),
+		"search_key":        maskKey(s.SearchKey),
+		"serper_key":        maskKey(s.SerperKey),
+		"search_provider":   s.searchProvider(),
 		"gemini_model":      s.GeminiModel,
 		"gemini_fallbacks":  nz(s.GeminiFallback),
 		"company_model":     s.CompanyModel,
@@ -233,6 +238,8 @@ func (a *App) handlePutAI(w http.ResponseWriter, r *http.Request) {
 		CompanyModel    *string      `json:"company_model"`
 		CompanyFallback *[]string    `json:"company_fallbacks"`
 		AnthropicModel  *string      `json:"anthropic_model"`
+		SearchKey       *string      `json:"search_key"`
+		SerperKey       *string      `json:"serper_key"`
 		Custom          *[]struct {
 			ID            string   `json:"id"`
 			Name          string   `json:"name"`
@@ -268,6 +275,8 @@ func (a *App) handlePutAI(w http.ResponseWriter, r *http.Request) {
 	str(&s.GeminiModel, in.GeminiModel)
 	str(&s.CompanyModel, in.CompanyModel)
 	str(&s.AnthropicModel, in.AnthropicModel)
+	str(&s.SearchKey, in.SearchKey)
+	str(&s.SerperKey, in.SerperKey)
 	list(&s.GeminiFallback, in.GeminiFallback)
 	list(&s.CompanyFallback, in.CompanyFallback)
 	if in.Custom != nil {
@@ -351,6 +360,11 @@ func (a *App) handleCheckAI(w http.ResponseWriter, r *http.Request) {
 	case "anthropic":
 		err = checkKey(ctx, needKey(s.AnthropicKey), "https://api.anthropic.com/v1/models?limit=1",
 			map[string]string{"x-api-key": s.AnthropicKey, "anthropic-version": "2023-06-01"})
+	case "brave":
+		err = checkKey(ctx, needKey(s.SearchKey), "https://api.search.brave.com/res/v1/web/search?q=test&count=1",
+			map[string]string{"X-Subscription-Token": s.SearchKey, "Accept": "application/json"})
+	case "serper":
+		err = checkSerper(ctx, s.SerperKey)
 	default:
 		p := (Config{Custom: s.Custom}).custom(in.Provider)
 		if p == nil {
@@ -397,6 +411,41 @@ func checkKey(ctx context.Context, keyErr error, url string, headers map[string]
 	for k, v := range headers {
 		req.Header.Set(k, v)
 	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	raw, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("HTTP %d: %s", resp.StatusCode, shortErr(raw))
+	}
+	return nil
+}
+
+// searchProvider — чим шукати рекрутерів: Serper, якщо є його ключ, інакше Brave; "" — нічим.
+func (s AISettings) searchProvider() string {
+	switch {
+	case s.SerperKey != "":
+		return "serper"
+	case s.SearchKey != "":
+		return "brave"
+	}
+	return ""
+}
+
+// checkSerper — один пробний пошук (Serper не має безкоштовного запиту для перевірки ключа).
+func checkSerper(ctx context.Context, key string) error {
+	if key == "" {
+		return errors.New("ключ не задано")
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://google.serper.dev/search",
+		strings.NewReader(`{"q":"test","num":1}`))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("X-API-KEY", key)
+	req.Header.Set("Content-Type", "application/json")
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return err
